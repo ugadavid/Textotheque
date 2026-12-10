@@ -43,6 +43,7 @@ declare global {
       deleteSavedSearch: (id: number, expectedLibraryPath: string) => Promise<void>;
       setSearchMenuState: (state: SearchMenuState) => Promise<void>;
       onSearchMenuAction: (callback: (action: SearchMenuAction) => void) => () => void;
+      onOpenCalculator: (callback: () => void) => () => void;
       onToggleCharacters: (callback: () => void) => () => void;
       listDeletedDocuments: () => Promise<TextDocument[]>;
       listFolders: () => Promise<Folder[]>;

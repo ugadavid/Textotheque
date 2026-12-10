@@ -28,6 +28,7 @@ const shortcuts = {
   ],
   'Outils et commandes contextuelles': [
     ['F1', 'Ouvrir l’aide.'],
+    ['Ctrl+Shift+C', 'Ouvrir la calculatrice.'],
     ['Ctrl+Shift+U', 'Ouvrir ou fermer la palette de caractères spéciaux.'],
     ['Entrée', 'Ouvrir le résultat sélectionné, valider un numéro de ligne ou le nom d’un dossier.'],
     ['Échap', 'Quitter la recherche, fermer un panneau ou annuler la saisie ou le dialogue en cours.'],

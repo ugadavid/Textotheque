@@ -423,7 +423,9 @@ function refreshApplicationMenu(): void {
     {
       label: 'Outils',
       submenu: [{ label: 'Caractères spéciaux…', accelerator: 'CommandOrControl+Shift+U',
-        click: () => mainWindow?.webContents.send('tools:toggle-characters') }],
+        click: () => mainWindow?.webContents.send('tools:toggle-characters') },
+        { label: 'Calculatrice…', accelerator: 'CommandOrControl+Shift+C',
+          click: () => mainWindow?.webContents.send('tools:open-calculator') }],
     },
   ];
   const helpEntries: [HelpTab, string][] = [

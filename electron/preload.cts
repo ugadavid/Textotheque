@@ -94,6 +94,11 @@ const api = {
     ipcRenderer.on('search:menu-action', listener);
     return () => ipcRenderer.removeListener('search:menu-action', listener);
   },
+  onOpenCalculator: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('tools:open-calculator', listener);
+    return () => { ipcRenderer.removeListener('tools:open-calculator', listener); };
+  },
   onToggleCharacters: (callback: () => void): (() => void) => {
     const listener = () => callback();
     ipcRenderer.on('tools:toggle-characters', listener);

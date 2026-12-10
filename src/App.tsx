@@ -12,6 +12,7 @@ import type { DocumentFindHandle } from './components/DocumentFind';
 import { useLineNumbers } from './services/line-numbers';
 import EditorPane from './components/EditorPane';
 import HelpDialog from './components/HelpDialog';
+import Calculator from './components/Calculator';
 import CharacterPalette from './components/CharacterPalette';
 import { loadEditorPositions } from './services/editor-positions';
 import DocumentCatalog from './components/DocumentCatalog';
@@ -2147,6 +2148,9 @@ export default function App() {
         /> : null}
       </main>
       <HelpDialog blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
+      <Calculator blocked={Boolean(confirmDialog || savedSearchNameDialog || libraryOpenState !== 'idle')}
+        editable={Boolean(selectedDocument && !selectedDocumentIsDeleted && !listVisible)}
+        onInsert={text => insertTextRef.current?.(text) ?? false} />
       {paletteOpen && <CharacterPalette
         editable={Boolean(selectedDocument && !selectedDocumentIsDeleted && !searchResultsVisible && !catalogVisible)}
         onInsert={text => insertTextRef.current?.(text) ?? false}

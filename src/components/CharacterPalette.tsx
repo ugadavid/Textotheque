@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { boundPanel, type PanelPosition as Position } from '../services/panel-position';
+
 const initialCharacters = '😂 🤣 🚀 💙 🧠 🗃️ 💝 🪄 🧶 📦 🐸'.split(' ');
 const categories: Record<string, string[]> = {
   Typographie: '— – … « » “ ” ‘ ’ ° №'.split(' '),
@@ -13,7 +15,7 @@ const names: Record<string, string> = {
   '🗃️': 'boîte à fiches', '💝': 'cœur enrubanné', '🪄': 'baguette magique', '🧶': 'pelote', '📦': 'colis', '🐸': 'grenouille',
 };
 const storageKey = 'textotheque:special-characters:v1';
-type Position = { x: number; y: number };
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 function isCharacter(value: unknown): value is string {
   return typeof value === 'string' && Boolean(value.trim()) && !/\p{Cc}/u.test(value)
@@ -82,9 +84,7 @@ export default function CharacterPalette({ editable, onInsert, onClose }: Props)
   }, [menu]);
 
   function bounded({ x, y }: Position): Position {
-    const rect = panel.current!.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(x, window.innerWidth - rect.width)),
-      y: Math.max(0, Math.min(y, window.innerHeight - rect.height)) };
+    return boundPanel({ x, y }, panel.current!);
   }
   useLayoutEffect(() => {
     function fit() {

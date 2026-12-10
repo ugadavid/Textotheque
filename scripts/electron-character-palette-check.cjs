@@ -287,7 +287,7 @@ async function checkPalette(win, phase) {
   await wait(panel);
   await category('Récents');
   await click('.nav-view-button:nth-child(2)');
-  await wait(editor + '?.disabled');
+  await wait(editor + '?.readOnly');
   assert.ok(await read("document.querySelector('.character-tile').ariaDisabled === 'true'"));
   await tile('—');
   assert.deepEqual((await prefs()).recent, expected);
