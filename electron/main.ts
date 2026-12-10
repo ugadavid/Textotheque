@@ -433,6 +433,7 @@ function refreshApplicationMenu(): void {
   const help: MenuItemConstructorOptions = {
     label: 'Aide',
     submenu: helpEntries.map(([tab, label]) => ({
+      accelerator: tab === 'presentation' ? 'F1' : undefined,
       label, click: () => mainWindow?.webContents.send('help:open', {
         tab, schema: CURRENT_SCHEMA_VERSION, packaged: app.isPackaged,
       }),

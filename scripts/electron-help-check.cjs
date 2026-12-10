@@ -28,6 +28,10 @@ async function checkHelp(win) {
     await until(async () => (await activeTab()) === 'help-' + tab, 'Accès direct ' + tab);
     assert.ok(await read("document.activeElement.matches('.help-dialog [role=tab][aria-selected=true]')"));
   }
+  async function pressF1() {
+    key('F1');
+    await wait("document.activeElement.matches('#help-presentation[aria-selected=true]')", 'F1 cible Présentation');
+  }
   async function closed() {
     await until(async () => !await activeTab() && !!Menu.getApplicationMenu().getMenuItemById('go-to-line'), 'Fermeture de l’aide');
   }
@@ -44,6 +48,7 @@ async function checkHelp(win) {
   await ready();
   assert.equal(help().label, 'Aide');
   assert.deepEqual(help().submenu.items.map(item => item.label), ['Présentation de Textothèque…','Raccourcis clavier…','Version…','Outils et composants…']);
+  assert.equal(help().submenu.items[0].accelerator, 'F1');
   const accelerators = [];
   function collect(menuItems) {
     for (const item of menuItems) {
@@ -65,7 +70,8 @@ async function checkHelp(win) {
   const position = () => read(`[(${editor}).selectionStart,(${editor}).selectionEnd,(${editor}).selectionDirection,(${editor}).scrollTop]`);
   const previous = await position();
   const baseline = await read('window.textotheque.listDocuments()');
-  await open(0,'presentation');
+  assert.ok(await read('document.activeElement === ' + editor));
+  await pressF1();
   await read("window.firstHelp = document.querySelector('.help-dialog')");
   assert.ok(await read("document.querySelector('#help-content').textContent.includes('hors ligne')"));
   await capture('clair');
@@ -83,11 +89,12 @@ async function checkHelp(win) {
   for (const [label,pkg] of Object.entries({Electron:'electron',React:'react',TypeScript:'typescript',Vite:'vite','better-sqlite3':'better-sqlite3','Electron Forge':'@electron-forge/cli','Squirrel.WindowsMaker ':'@electron-forge/maker-squirrel'})) {
     assert.ok(content.includes(label + require('../package-lock.json').packages['node_modules/' + pkg].version), label);
   }
+  await pressF1();
   assert.match(content,/SQLite\d+\.\d+\.\d+/);
   assert.ok(await read("window.firstHelp === document.querySelector('.help-dialog') && document.querySelectorAll('dialog[open]').length === 1"));
   assert.equal(BrowserWindow.getAllWindows().length,1);
-  key('Left');
-  await until(async () => (await activeTab()) === 'help-version', 'Navigation clavier');
+  key('Right');
+  await until(async () => (await activeTab()) === 'help-shortcuts', 'Navigation clavier');
   key('N',['control']);
   key('Escape');
   await closed();
@@ -105,7 +112,7 @@ async function checkHelp(win) {
   await wait("!document.querySelector('.character-palette')", 'Palette fermée');
   Menu.getApplicationMenu().getMenuItemById('go-to-line').click();
   await wait("document.querySelector('.go-to-line input')", 'Aller à la ligne');
-  help().submenu.items[0].click();
+  key('F1');
   await new Promise(resolve => setTimeout(resolve,80));
   assert.ok(await read("!document.querySelector('.help-dialog') && document.activeElement.matches('.go-to-line input')"));
   key('Escape');
