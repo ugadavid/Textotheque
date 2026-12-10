@@ -55,6 +55,7 @@ interface DocumentCatalogProps {
   searchControls: SearchControls;
   onSort: (field: CatalogSortField) => void;
   onOpenDocument: (id: number) => void;
+  globalSearchRef: React.RefObject<HTMLInputElement>;
   onSearchChange: (value: string) => void;
   onClearSearch: () => void;
   onToggleNavigation: () => void;
@@ -205,6 +206,7 @@ export default function DocumentCatalog({
   searchControls,
   onSort,
   onOpenDocument,
+  globalSearchRef,
   onSearchChange,
   onClearSearch,
   onToggleNavigation,
@@ -263,6 +265,7 @@ export default function DocumentCatalog({
           <span className="search-icon" aria-hidden="true">⌕</span>
           <input
             type="text"
+            ref={globalSearchRef}
             inputMode="search"
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}

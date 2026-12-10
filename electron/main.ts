@@ -65,7 +65,7 @@ let closeApproved = false;
 let documentExportAvailable = false;
 let explorerOrder: 'manual' | 'alphabetical' = 'manual';
 let editTarget: EditTarget = 'none';
-let searchMenuState: SearchMenuState = { activeSavedSearchId: null, modified: false, canSave: true };
+let searchMenuState: SearchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
 
 function getDatabasePath(): string {
   return process.env.TEXTOTHEQUE_DB_PATH ?? path.join(activeUserDataPath, 'textotheque.sqlite');
@@ -142,7 +142,7 @@ function registerIpcHandlers(): void {
   registerIpcHandler('library:open', (_event, candidatePath: string, migrationApproved: boolean) =>
     getLibraryManager().openCandidate(candidatePath, migrationApproved).then((result) => {
       if (result.status === 'opened') {
-        searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true };
+        searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
         refreshApplicationMenu();
       }
       return result;
@@ -164,7 +164,7 @@ function registerIpcHandlers(): void {
   registerIpcHandler('library:create', (_event, candidatePath: string) => {
     const result = getLibraryManager().createCandidate(candidatePath);
     if (result.status === 'created') {
-      searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true };
+      searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
       refreshApplicationMenu();
     }
     return result;

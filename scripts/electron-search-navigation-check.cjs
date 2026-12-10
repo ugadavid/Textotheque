@@ -118,6 +118,112 @@ async function exerciseNavigation() {
   await waitFor(() => find('#catalog-title')?.textContent === 'Tous les textes' && row('Alpha') && !row('Beta') && !editor(), 'Origine supprimée');
 }
 
+async function checkFind(win) {
+  const { Menu } = require('electron');
+  const read = code => win.webContents.executeJavaScript(code);
+  const local = ".document-find input";
+  const global = ".toolbar-search input";
+  const area = ".content-editor";
+  const click = selector => read(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const focused = selector => read(`document.activeElement?.matches(${JSON.stringify(selector)})`);
+  async function until(fn, label) {
+    for (let i = 0; i < 160; i++) {
+      if (await fn()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw Error(label);
+  }
+  function key(keyCode, modifiers = []) {
+    win.webContents.sendInputEvent({type:'keyDown', keyCode, modifiers});
+    win.webContents.sendInputEvent({type:'keyUp', keyCode, modifiers});
+  }
+  const menu = () => Menu.getApplicationMenu().items.find(item => item.label === 'Recherche').submenu.items;
+  const localItem = () => menu().find(item => item.label === 'Rechercher dans le document…');
+  const count = expected => until(() => read(`document.querySelector('.document-find output')?.textContent === ${JSON.stringify(expected)}`), expected);
+  const selection = () => read("(() => {const e=document.querySelector('.content-editor');return [e.selectionStart,e.selectionEnd,e.value.slice(e.selectionStart,e.selectionEnd),e.scrollTop]})()");
+  assert.equal(localItem().accelerator, 'CommandOrControl+Shift+F');
+  await until(() => !localItem().enabled, 'Catalogue sans cible locale');
+  await click('.catalog-row');
+  await until(() => localItem().enabled, 'Éditeur actif');
+  win.focus();
+  key('F',['control']);
+  await until(() => focused(global), 'Ctrl+F');
+  for (const char of 'Alpha') {
+    win.webContents.sendInputEvent({type:'char',keyCode:char});
+  }
+  await until(() => read("document.querySelector('.document-catalog') && document.querySelector('.toolbar-search input').value === 'Alpha'"), 'Saisie globale continue');
+  assert.ok(await focused(global));
+  assert.deepEqual(await read("[(document.activeElement).selectionStart,document.activeElement.selectionEnd]"), [5,5]);
+  await click('.catalog-sort-button');
+  key('F',['control']);
+  await until(() => focused(global), 'Ctrl+F dans les résultats');
+  key('Escape');
+  await until(() => read("!!document.querySelector('.content-editor')"), 'Retour éditeur');
+  const body = 'İ😀 mot.*' + '\nligne fictive'.repeat(160) + '\nMOT.*';
+  await read(`(() => { const e=document.querySelector('.content-editor'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(body)}); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await until(() => read("!!document.querySelector('.title-dirty-marker')"), 'Fixture modifiée');
+  await until(() => read("!document.querySelector('.title-dirty-marker')"), 'Fixture sauvegardée');
+  const rows = () => read('window.textotheque.listDocuments()');
+  const baseline = await rows();
+  await read(`document.querySelector('.content-editor').setSelectionRange(4,9)`);
+  key('F',['control','shift']);
+  await until(() => focused(local), 'Ctrl+Shift+F');
+  await count('1 / 2');
+  assert.equal(await read("document.activeElement.value"), 'mot.*');
+  key('Return');
+  await count('2 / 2');
+  const last = await selection();
+  assert.deepEqual(last.slice(0,3), [body.length-5,body.length,'MOT.*']);
+  await until(async () => (await selection())[3] > 0, 'Occurrence distante visible');
+  assert.ok(await focused(area));
+  for (const theme of ['dark','light']) {
+    Menu.getApplicationMenu().getMenuItemById('theme-' + theme).click();
+    await until(() => read(`document.documentElement.dataset.theme === '${theme}'`), theme);
+    await count('2 / 2');
+    if (process.argv.includes('--captures')) {
+      const dir = path.resolve('dist-electron','captures-060');
+      const fs = require('node:fs');
+      fs.mkdirSync(dir,{recursive:true});
+      fs.writeFileSync(path.join(dir,theme + '.png'), (await win.webContents.capturePage()).toPNG());
+    }
+  }
+  key('Return');
+  await count('1 / 2');
+  key('Return',['shift']);
+  await count('2 / 2');
+  await click('[aria-label="Occurrence précédente"]');
+  await count('1 / 2');
+  await click('[aria-label="Occurrence suivante"]');
+  await count('2 / 2');
+  key('Escape');
+  await until(() => focused(area), 'Focus texte après Échap');
+  assert.deepEqual((await selection()).slice(0,3),last.slice(0,3));
+  localItem().click();
+  await until(() => focused(local), 'Menu local');
+  await count('2 / 2');
+  await win.webContents.insertText('absent');
+  await count('0 / 0');
+  await click('[aria-label="Fermer la recherche locale"]');
+  await until(() => focused(area), 'Focus texte après fermeture');
+  assert.deepEqual((await selection()).slice(0,3),last.slice(0,3));
+  assert.deepEqual(await rows(),baseline);
+  assert.equal(await read("document.querySelector('.toolbar-search input').value"),'');
+  localItem().click();
+  await until(() => focused(local), 'Recherche avant changement');
+  await click('.nav-view-button:last-child');
+  await until(() => read("document.querySelector('.content-editor')?.readOnly && !document.querySelector('.document-find')"), 'Corbeille lecture seule');
+  localItem().click();
+  await until(() => focused(local), 'Recherche en corbeille');
+  await win.webContents.insertText('Beta');
+  await count('1 / 1');
+  key('Escape');
+  await until(() => focused(area), 'Focus lecture seule');
+  const deletedContent = await read("document.activeElement.value");
+  await win.webContents.insertText('interdit');
+  assert.equal(await read("document.activeElement.value"),deletedContent);
+  assert.equal(await read("!!document.querySelector('.title-dirty-marker')"),false);
+}
+
 async function runElectron() {
   const { app } = require('electron');
   app.setPath('appData', path.dirname(process.env.TEXTOTHEQUE_DB_PATH));
@@ -126,6 +232,8 @@ async function runElectron() {
     win.webContents.once('did-finish-load', async () => {
       try {
         await win.webContents.executeJavaScript('(' + exerciseNavigation.toString() + ')()');
+        await checkFind(win);
+        console.log('Recherche locale et focus global OK.');
         console.log('Navigation recherche OK : origine, critères, brouillon, résultat et origine indisponible.');
         win.close();
       } catch (error) {
@@ -143,7 +251,7 @@ async function runIsolated() {
   const temp = createTestTempDirectory('search-navigation');
   try {
     // Run asynchronously so Vite can serve the renderer on its event loop.
-    const child = spawn(require('electron'), [__filename, '--fixture', '--user-data-dir=' + temp], {
+    const child = spawn(require('electron'), [__filename, '--fixture', '--user-data-dir=' + temp, ...process.argv.slice(2)], {
       stdio: 'inherit',
       env: { ...process.env, TEXTOTHEQUE_DB_PATH: path.join(temp, 'fixture.sqlite'),
         TEXTOTHEQUE_LIBRARY_HISTORY_PATH: path.join(temp, 'history.json') },

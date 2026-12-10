@@ -1186,7 +1186,7 @@ app
           .click();
         await waitFor(() => document.querySelector('.title-input').value === 'Deuxieme document', 'trashed document selected');
         const trashedEditor = document.querySelector('.content-editor');
-        if (trashedEditor.disabled !== true) {
+        if (trashedEditor.readOnly !== true) {
           throw new Error('trashed document editor should be read-only');
         }
         if (trashedEditor.value !== 'Document cible non sauvegarde') {
@@ -1204,7 +1204,7 @@ app
           () => Array.from(document.querySelectorAll('.document-item')).some((item) => item.textContent.includes('Deuxieme document')),
           'restored document appears in active list'
         );
-        if (document.querySelector('.content-editor').disabled) {
+        if (document.querySelector('.content-editor').readOnly) {
           throw new Error('restored document editor should be editable');
         }
         clickView('Corbeille');

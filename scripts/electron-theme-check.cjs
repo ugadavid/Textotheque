@@ -198,13 +198,13 @@ async function checkWindow(win, phase, second) {
   await has('.todo-toolbar-button.active');
   await capture('todo-dark');
   await click('.nav-view-button:nth-child(2)');
-  await has('.content-editor:disabled');
+  await has('.content-editor[readonly]');
   await has('.empty-trash-button');
   await has('.restore-button');
-  assert.equal(await read("Array.from(document.querySelectorAll('.metadata-pane input, .metadata-pane button, .metadata-pane select, .metadata-pane textarea, .title-input, .content-editor')).every(e => e.matches(':disabled'))"), true);
+  assert.equal(await read("Array.from(document.querySelectorAll('.metadata-pane input, .metadata-pane button, .metadata-pane select, .metadata-pane textarea, .title-input')).every(e => e.matches(':disabled'))"), true);
   await capture('corbeille-dark');
   await click('.restore-button');
-  await has('.content-editor:enabled');
+  await has('.content-editor:not([readonly])');
   win.webContents.send('library:menu-action', {action: 'known', path: second});
   await wait(() => read("document.querySelector('.library-name')?.textContent.includes('seconde.sqlite')"), 'Bascule bibliothèque');
   await checkTheme('dark');

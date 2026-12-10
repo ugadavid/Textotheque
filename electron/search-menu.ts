@@ -1,5 +1,6 @@
 export type SearchMenuAction =
   | { action: 'focus' }
+  | { action: 'find-document' }
   | { action: 'advanced' }
   | { action: 'save-as' }
   | { action: 'update' }
@@ -11,6 +12,7 @@ export interface SearchMenuState {
   activeSavedSearchId: number | null;
   modified: boolean;
   canSave: boolean;
+  canFindDocument: boolean;
 }
 
 export function buildSearchMenu(
@@ -30,6 +32,8 @@ export function buildSearchMenu(
     label: 'Recherche',
     submenu: [
       { label: 'Rechercher…', accelerator: 'CommandOrControl+F', click: () => send({ action: 'focus' }) },
+      { label: 'Rechercher dans le document…', accelerator: 'CommandOrControl+Shift+F',
+        enabled: state.canFindDocument, click: () => send({ action: 'find-document' }) },
       { label: 'Recherche avancée…', click: () => send({ action: 'advanced' }) },
       { type: 'separator' },
       { label: 'Enregistrer la recherche sous…', enabled: state.canSave, click: () => send({ action: 'save-as' }) },

@@ -18,6 +18,7 @@ export interface SavedSearchDefinition extends SavedSearchInput {
 
 export type SearchMenuAction =
   | { action: 'focus' }
+  | { action: 'find-document' }
   | { action: 'advanced' }
   | { action: 'save-as' }
   | { action: 'update' }
@@ -29,4 +30,5 @@ export interface SearchMenuState {
   activeSavedSearchId: number | null;
   modified: boolean;
   canSave: boolean;
+  canFindDocument: boolean;
 }

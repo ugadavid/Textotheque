@@ -1718,3 +1718,21 @@ textarea:disabled {
 .character-palette .character-remove { position: absolute; top: 0; right: 0; padding: 0 2px; line-height: 1; }
 .character-palette form { flex-wrap: wrap; }
 .character-palette form small { flex-basis: 100%; }
+.document-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.document-find input, .document-find button {
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 4px 8px;
+}
+.document-find input { min-width: 0; width: min(22rem, 100%); }
+.document-find output { color: var(--text-muted); white-space: nowrap; font-size: 0.85rem; }
+.document-find button { cursor: pointer; }
+.document-find button:disabled { opacity: 0.55; }
+.document-find + .content-editor { margin-top: 6px; }

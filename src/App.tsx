@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import type { DocumentFindHandle } from './components/DocumentFind';
 import EditorPane from './components/EditorPane';
 import CharacterPalette from './components/CharacterPalette';
 import { loadEditorPositions } from './services/editor-positions';
@@ -223,7 +224,7 @@ function sameDocumentInput(first: DocumentInput, second: DocumentInput): boolean
 }
 
 function focusMountedEditor() {
-  document.querySelector<HTMLTextAreaElement>('.content-editor:enabled')?.focus({ preventScroll: true });
+  document.querySelector<HTMLTextAreaElement>('.content-editor:not([readonly])')?.focus({ preventScroll: true });
 }
 
 export default function App() {
@@ -254,6 +255,9 @@ export default function App() {
   const [libraryInfo, setLibraryInfo] = useState<LibraryInfo | null>(null);
   const editorPositions = useMemo(() => loadEditorPositions(libraryInfo?.path), [libraryInfo?.path]);
   const capturePositionRef = useRef<(() => void) | null>(null);
+  const documentFindRef = useRef<DocumentFindHandle>(null);
+  const globalSearchRef = useRef<HTMLInputElement>(null);
+  const transferGlobalFocus = useRef(false);
   const insertTextRef = useRef<((text: string) => boolean) | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteWasOpen = useRef(false);
@@ -472,13 +476,26 @@ export default function App() {
     });
   }, [libraryInfo?.path]);
 
+  const listVisible = catalogVisible || searchResultsVisible;
+  const canFindDocument = Boolean(selectedDocument && !listVisible && !confirmDialog && !savedSearchNameDialog);
+  useLayoutEffect(() => {
+    if (!transferGlobalFocus.current) return;
+    transferGlobalFocus.current = false;
+    const field = globalSearchRef.current;
+    if (field) {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+  }, [listVisible]);
+
   useEffect(() => {
     void setSearchMenuState({
       activeSavedSearchId,
       modified: savedSearchModified,
       canSave: savedSearchCanSave,
+      canFindDocument,
     }).catch((menuError: unknown) => logRendererError('set-search-menu-state', menuError));
-  }, [activeSavedSearchId, savedSearchCanSave, savedSearchModified]);
+  }, [activeSavedSearchId, savedSearchCanSave, savedSearchModified, canFindDocument]);
 
   useEffect(() => {
     if (!searchResultsVisible) return;
@@ -556,11 +573,7 @@ export default function App() {
       restoreHiddenNavigationAfterSearchRef.current = true;
       return { ...current, leftVisible: true };
     });
-    window.requestAnimationFrame(() => {
-      const searchInput = document.querySelector<HTMLInputElement>('.search-input-row input');
-      searchInput?.focus();
-      searchInput?.select();
-    });
+    window.requestAnimationFrame(() => globalSearchRef.current?.focus());
   }, []);
 
   const focusTitle = useCallback(() => {
@@ -1363,6 +1376,7 @@ export default function App() {
   }));
 
   useEffect(() => window.textotheque.onSearchMenuAction((menuAction: SearchMenuAction) => {
+    if (menuAction.action === 'find-document' && canFindDocument) documentFindRef.current?.open();
     if (menuAction.action === 'focus') focusSearch();
     if (menuAction.action === 'advanced') showAdvancedSearch();
     if (menuAction.action === 'save-as') showSaveSavedSearchDialog();
@@ -1372,7 +1386,6 @@ export default function App() {
     if (menuAction.action === 'open') void handleOpenSavedSearch(menuAction.id);
   }));
 
-  const listVisible = catalogVisible || searchResultsVisible;
   const explorerDocument = !listVisible && !branchSelected ? selectedDocument : null;
   function currentEditTarget(): EditTarget {
     if (explorerDocument?.deleted_at) return 'deleted';
@@ -1702,6 +1715,10 @@ export default function App() {
   }
 
   function handleSearchChange(value: string) {
+    if (document.activeElement === globalSearchRef.current &&
+        ((!listVisible && value.trim()) || (listVisible && !value.trim() && searchQuery.trim() && !hasStructuredSearchFilters))) {
+      transferGlobalFocus.current = true;
+    }
     if (!value.trim() && searchQuery.trim() && !hasStructuredSearchFilters) {
       clearSearchAndReturnToNavigation();
       return;
@@ -1892,6 +1909,10 @@ export default function App() {
           setPaletteOpen(false);
           return;
         }
+        if (documentFindRef.current?.close()) {
+          event.preventDefault();
+          return;
+        }
         if (hasActiveSearchCriteria || searchResultsVisible) {
           event.preventDefault();
           clearSearchAndReturnToNavigation();
@@ -2039,6 +2060,7 @@ export default function App() {
           }}
           onSort={handleCatalogSort}
           onOpenDocument={(id) => { void handleSelectDocument(id, 'all', null); }}
+          globalSearchRef={globalSearchRef}
           onSearchChange={handleSearchChange}
           onClearSearch={clearSearchAndReturnToNavigation}
           onToggleNavigation={toggleNavigationPane}
@@ -2050,6 +2072,7 @@ export default function App() {
           onDeleteSavedSearch={() => { void handleDeleteSavedSearch(); }}
           onOpenSavedSearch={(id) => { void handleOpenSavedSearch(id); }}
         /> : <EditorPane
+          documentFindRef={documentFindRef}
           positions={editorPositions}
           libraryPath={libraryInfo?.path}
           capturePositionRef={capturePositionRef}
@@ -2078,6 +2101,7 @@ export default function App() {
           onToggleMetadata={toggleMetadataPane}
           onOpenTodo={handleOpenTodo}
           onOpenAdvancedSearch={showAdvancedSearch}
+          globalSearchRef={globalSearchRef}
           onSearchChange={handleSearchChange}
           onClearSearch={clearSearchAndReturnToNavigation}
           onRestore={() => void handleRestoreCurrentDocument()}

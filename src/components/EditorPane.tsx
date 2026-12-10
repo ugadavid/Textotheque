@@ -1,8 +1,10 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import DocumentFind, { type DocumentFindHandle } from './DocumentFind';
 import type { TextDocument } from '../types/document';
 import { persistEditorPositions, type EditorPosition } from '../services/editor-positions';
 
 interface EditorPaneProps {
+  documentFindRef: React.RefObject<DocumentFindHandle>;
   positions: Map<number, EditorPosition>;
   libraryPath?: string;
   capturePositionRef: MutableRefObject<(() => void) | null>;
@@ -21,6 +23,7 @@ interface EditorPaneProps {
   metadataVisible: boolean;
   onTitleChange: (value: string) => void;
   onContentChange: (value: string) => void;
+  globalSearchRef: React.RefObject<HTMLInputElement>;
   onSearchChange: (value: string) => void;
   onClearSearch: () => void;
   onToggleNavigation: () => void;
@@ -30,11 +33,11 @@ interface EditorPaneProps {
   onRestore: () => void;
 }
 
-interface ContentEditorProps extends Pick<EditorPaneProps, 'positions' | 'libraryPath' | 'capturePositionRef' | 'insertTextRef' | 'content' | 'isDeleted' | 'onContentChange'> {
+interface ContentEditorProps extends Pick<EditorPaneProps, 'documentFindRef' | 'positions' | 'libraryPath' | 'capturePositionRef' | 'insertTextRef' | 'content' | 'isDeleted' | 'onContentChange'> {
   documentId: number;
 }
 
-function ContentEditor({ documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
+function ContentEditor({ documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
   const contentEditorRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCaretPositionRef = useRef<number | null>(null);
   const initialPosition = useRef<EditorPosition>();
@@ -95,6 +98,11 @@ function ContentEditor({ documentId, positions, libraryPath, capturePositionRef,
   useImperativeHandle(insertTextRef, () => insertText);
 
   function handleContentKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey &&
+        documentFindRef.current?.step(event.shiftKey ? -1 : 1)) {
+      event.preventDefault();
+      return;
+    }
     if (isDeleted || event.shiftKey || event.altKey || event.metaKey) return;
     if (event.ctrlKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
@@ -109,19 +117,23 @@ function ContentEditor({ documentId, positions, libraryPath, capturePositionRef,
     insertText('\t');
   }
 
-  return <textarea
-    ref={contentEditorRef}
-    className="content-editor"
-    value={content}
-    onChange={(event) => onContentChange(event.target.value)}
-    onKeyDown={handleContentKeyDown}
-    placeholder="Ecrire ici..."
-    spellCheck="true"
-    disabled={isDeleted}
-  />;
+  return <>
+    <DocumentFind handle={documentFindRef} editor={contentEditorRef} content={content} />
+    <textarea
+      ref={contentEditorRef}
+      className="content-editor"
+      value={content}
+      onChange={(event) => onContentChange(event.target.value)}
+      onKeyDown={handleContentKeyDown}
+      placeholder="Ecrire ici..."
+      spellCheck="true"
+      readOnly={isDeleted}
+    />
+  </>;
 }
 
 export default function EditorPane({
+  documentFindRef,
   positions,
   libraryPath,
   capturePositionRef,
@@ -140,6 +152,7 @@ export default function EditorPane({
   metadataVisible,
   onTitleChange,
   onContentChange,
+  globalSearchRef,
   onSearchChange,
   onClearSearch,
   onToggleNavigation,
@@ -188,6 +201,7 @@ export default function EditorPane({
           <span className="search-icon" aria-hidden="true">⌕</span>
           <input
             type="text"
+            ref={globalSearchRef}
             inputMode="search"
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
@@ -223,6 +237,7 @@ export default function EditorPane({
       {notice ? <p className="success-message" role="status">{notice}</p> : null}
       {document ? <ContentEditor
           key={document.id}
+          documentFindRef={documentFindRef}
           documentId={document.id}
           positions={positions}
           libraryPath={libraryPath}
