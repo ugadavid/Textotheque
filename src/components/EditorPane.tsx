@@ -1,5 +1,5 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
-import DocumentFind, { type DocumentFindHandle } from './DocumentFind';
+import { useDocumentFind, type DocumentFindHandle } from './DocumentFind';
 import type { TextDocument } from '../types/document';
 import { persistEditorPositions, type EditorPosition } from '../services/editor-positions';
 
@@ -35,10 +35,10 @@ interface EditorPaneProps {
 
 interface ContentEditorProps extends Pick<EditorPaneProps, 'documentFindRef' | 'positions' | 'libraryPath' | 'capturePositionRef' | 'insertTextRef' | 'content' | 'isDeleted' | 'onContentChange'> {
   documentId: number;
+  contentEditorRef: React.RefObject<HTMLTextAreaElement>;
 }
 
-function ContentEditor({ documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
-  const contentEditorRef = useRef<HTMLTextAreaElement | null>(null);
+function ContentEditor({ contentEditorRef, documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
   const pendingCaretPositionRef = useRef<number | null>(null);
   const initialPosition = useRef<EditorPosition>();
 
@@ -117,19 +117,16 @@ function ContentEditor({ documentFindRef, documentId, positions, libraryPath, ca
     insertText('\t');
   }
 
-  return <>
-    <DocumentFind handle={documentFindRef} editor={contentEditorRef} content={content} />
-    <textarea
-      ref={contentEditorRef}
-      className="content-editor"
-      value={content}
-      onChange={(event) => onContentChange(event.target.value)}
-      onKeyDown={handleContentKeyDown}
-      placeholder="Ecrire ici..."
-      spellCheck="true"
-      readOnly={isDeleted}
-    />
-  </>;
+  return <textarea
+    ref={contentEditorRef}
+    className="content-editor"
+    value={content}
+    onChange={(event) => onContentChange(event.target.value)}
+    onKeyDown={handleContentKeyDown}
+    placeholder="Ecrire ici..."
+    spellCheck="true"
+    readOnly={isDeleted}
+  />;
 }
 
 export default function EditorPane({
@@ -161,6 +158,10 @@ export default function EditorPane({
   onOpenAdvancedSearch,
   onRestore,
 }: EditorPaneProps) {
+  const contentEditorRef = useRef<HTMLTextAreaElement>(null);
+  const local = useDocumentFind({ handle: documentFindRef, editor: contentEditorRef, input: globalSearchRef, content });
+  const localActive = local.query !== null;
+  const searchLabel = localActive ? 'Rechercher dans ce document' : 'Rechercher dans Textothèque';
   return (
     <section className="pane editor-pane">
       <header className="editor-toolbar">
@@ -203,21 +204,32 @@ export default function EditorPane({
             type="text"
             ref={globalSearchRef}
             inputMode="search"
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Rechercher dans Textothèque..."
-            aria-label="Rechercher dans Textothèque"
-            title="Rechercher - Ctrl+F"
+            value={local.query ?? searchQuery}
+            onChange={(event) => (localActive ? local.changeQuery : onSearchChange)(event.target.value)}
+            onKeyDown={(event) => {
+              if (localActive && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                local.step(event.shiftKey ? -1 : 1);
+              }
+            }}
+            placeholder={searchLabel + '…'}
+            aria-label={searchLabel}
+            title={localActive ? 'Rechercher dans ce document — Ctrl+Shift+F' : 'Rechercher - Ctrl+F'}
           />
-          {searchQuery.trim() ? <button className="clear-search-button" type="button" onClick={onClearSearch} title="Vider la recherche" aria-label="Vider la recherche">×</button> : null}
+          {!localActive && searchQuery.trim() ? <button className="clear-search-button" type="button" onClick={onClearSearch} title="Vider la recherche" aria-label="Vider la recherche">×</button> : null}
         </div>
-        <button
+        {localActive ? <div className="document-find-actions" role="group" aria-label="Recherche dans le document">
+          <output>{local.current} / {local.total}</output>
+          <button type="button" disabled={!local.total} onClick={() => local.step(-1)} aria-label="Occurrence précédente" title="Occurrence précédente">↑</button>
+          <button type="button" disabled={!local.total} onClick={() => local.step(1)} aria-label="Occurrence suivante" title="Occurrence suivante">↓</button>
+          <button type="button" onClick={local.close} aria-label="Fermer la recherche locale" title="Fermer (Échap)">×</button>
+        </div> : <button
           className={advancedSearchActive ? 'primary-button advanced-search-button active' : 'primary-button advanced-search-button'}
           type="button"
           onClick={onOpenAdvancedSearch}
         >
           Recherche avancée
-        </button>
+        </button>}
         {document && isDeleted && (
           <button className="primary-button restore-button" type="button" onClick={onRestore}>Restaurer</button>
         )}
@@ -236,7 +248,7 @@ export default function EditorPane({
       {error ? <p className="error-message">{error}</p> : null}
       {notice ? <p className="success-message" role="status">{notice}</p> : null}
       {document ? <ContentEditor
-          key={document.id}
+          contentEditorRef={contentEditorRef}
           documentFindRef={documentFindRef}
           documentId={document.id}
           positions={positions}

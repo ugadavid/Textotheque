@@ -566,6 +566,7 @@ export default function App() {
   }, []);
 
   const focusSearch = useCallback(() => {
+    documentFindRef.current?.close();
     setPaneLayout((current) => {
       if (current.leftVisible) {
         return current;
@@ -2072,6 +2073,7 @@ export default function App() {
           onDeleteSavedSearch={() => { void handleDeleteSavedSearch(); }}
           onOpenSavedSearch={(id) => { void handleOpenSavedSearch(id); }}
         /> : <EditorPane
+          key={JSON.stringify([libraryInfo?.path, selectedDocument?.id])}
           documentFindRef={documentFindRef}
           positions={editorPositions}
           libraryPath={libraryInfo?.path}

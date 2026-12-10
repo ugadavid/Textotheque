@@ -121,7 +121,7 @@ async function exerciseNavigation() {
 async function checkFind(win) {
   const { Menu } = require('electron');
   const read = code => win.webContents.executeJavaScript(code);
-  const local = ".document-find input";
+  const local = '.toolbar-search input[placeholder="Rechercher dans ce document…"]';
   const global = ".toolbar-search input";
   const area = ".content-editor";
   const click = selector => read(`document.querySelector(${JSON.stringify(selector)}).click()`);
@@ -133,13 +133,20 @@ async function checkFind(win) {
     }
     throw Error(label);
   }
+  async function capture(name) {
+    if (!process.argv.includes('--captures')) return;
+    const dir = path.resolve('reports', '060a', 'captures');
+    const fs = require('node:fs');
+    fs.mkdirSync(dir, {recursive: true});
+    fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG());
+  }
   function key(keyCode, modifiers = []) {
     win.webContents.sendInputEvent({type:'keyDown', keyCode, modifiers});
     win.webContents.sendInputEvent({type:'keyUp', keyCode, modifiers});
   }
   const menu = () => Menu.getApplicationMenu().items.find(item => item.label === 'Recherche').submenu.items;
   const localItem = () => menu().find(item => item.label === 'Rechercher dans le document…');
-  const count = expected => until(() => read(`document.querySelector('.document-find output')?.textContent === ${JSON.stringify(expected)}`), expected);
+  const count = expected => until(() => read(`document.querySelector('.document-find-actions output')?.textContent === ${JSON.stringify(expected)}`), expected);
   const selection = () => read("(() => {const e=document.querySelector('.content-editor');return [e.selectionStart,e.selectionEnd,e.value.slice(e.selectionStart,e.selectionEnd),e.scrollTop]})()");
   assert.equal(localItem().accelerator, 'CommandOrControl+Shift+F');
   await until(() => !localItem().enabled, 'Catalogue sans cible locale');
@@ -157,7 +164,9 @@ async function checkFind(win) {
   await click('.catalog-sort-button');
   key('F',['control']);
   await until(() => focused(global), 'Ctrl+F dans les résultats');
-  key('Escape');
+  await until(() => !localItem().enabled, 'Recherche locale indisponible dans les résultats');
+  await until(() => read("!!document.querySelector('.catalog-row')"), 'Résultat global');
+  await click('.catalog-row');
   await until(() => read("!!document.querySelector('.content-editor')"), 'Retour éditeur');
   const body = 'İ😀 mot.*' + '\nligne fictive'.repeat(160) + '\nMOT.*';
   await read(`(() => { const e=document.querySelector('.content-editor'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(body)}); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
@@ -165,11 +174,21 @@ async function checkFind(win) {
   await until(() => read("!document.querySelector('.title-dirty-marker')"), 'Fixture sauvegardée');
   const rows = () => read('window.textotheque.listDocuments()');
   const baseline = await rows();
+  const geometry = () => read("['.editor-toolbar','.content-editor'].map(s=>document.querySelector(s).getBoundingClientRect().top).concat(document.querySelector('.editor-toolbar').offsetHeight)");
+  const normalGeometry = await geometry();
+  await read("window.fixtureSearchInput = document.querySelector('.toolbar-search input')");
+  const normal = async () => {
+    assert.ok(await read("window.fixtureSearchInput === document.querySelector('.toolbar-search input') && window.fixtureSearchInput.placeholder === 'Rechercher dans Textothèque…' && window.fixtureSearchInput.value === 'Alpha' && !!document.querySelector('.advanced-search-button.active') && !document.querySelector('.document-find-actions')"));
+  };
+  await normal();
+  await capture('clair-global');
   await read(`document.querySelector('.content-editor').setSelectionRange(4,9)`);
   key('F',['control','shift']);
   await until(() => focused(local), 'Ctrl+Shift+F');
   await count('1 / 2');
   assert.equal(await read("document.activeElement.value"), 'mot.*');
+  assert.ok(await read("document.activeElement === window.fixtureSearchInput && document.querySelectorAll('.editor-pane input[inputmode=search]').length === 1 && !document.querySelector('.advanced-search-button') && !!document.querySelector('.editor-toolbar .document-find-actions')"));
+  assert.deepEqual(await geometry(), normalGeometry);
   key('Return');
   await count('2 / 2');
   const last = await selection();
@@ -180,12 +199,7 @@ async function checkFind(win) {
     Menu.getApplicationMenu().getMenuItemById('theme-' + theme).click();
     await until(() => read(`document.documentElement.dataset.theme === '${theme}'`), theme);
     await count('2 / 2');
-    if (process.argv.includes('--captures')) {
-      const dir = path.resolve('dist-electron','captures-060');
-      const fs = require('node:fs');
-      fs.mkdirSync(dir,{recursive:true});
-      fs.writeFileSync(path.join(dir,theme + '.png'), (await win.webContents.capturePage()).toPNG());
-    }
+    await capture(theme === 'dark' ? 'sombre-local' : 'clair-local');
   }
   key('Return');
   await count('1 / 2');
@@ -198,6 +212,7 @@ async function checkFind(win) {
   key('Escape');
   await until(() => focused(area), 'Focus texte après Échap');
   assert.deepEqual((await selection()).slice(0,3),last.slice(0,3));
+  await normal();
   localItem().click();
   await until(() => focused(local), 'Menu local');
   await count('2 / 2');
@@ -207,11 +222,28 @@ async function checkFind(win) {
   await until(() => focused(area), 'Focus texte après fermeture');
   assert.deepEqual((await selection()).slice(0,3),last.slice(0,3));
   assert.deepEqual(await rows(),baseline);
-  assert.equal(await read("document.querySelector('.toolbar-search input').value"),'');
+  await normal();
+  localItem().click();
+  await until(() => focused(local), 'Réouverture locale');
+  await win.webContents.insertText('mot');
+  await count('2 / 2');
+  key('F',['control','shift']);
+  await until(() => read("document.activeElement === window.fixtureSearchInput && document.activeElement.selectionStart === 0 && document.activeElement.selectionEnd === 3"), 'Resélection du champ local');
+  const beforeGlobal = await selection();
+  key('F',['control']);
+  await until(() => focused('.toolbar-search input[aria-label="Rechercher dans Textothèque"]'), 'Retour global explicite');
+  await normal();
+  assert.deepEqual(await selection(), beforeGlobal);
+  await click('.advanced-search-button');
+  await until(() => read("!!document.querySelector('.advanced-search-panel') && document.querySelector('.toolbar-search input').value === 'Alpha'"), 'Critères avancés après sortie locale');
+  await until(() => read("!!document.querySelector('.catalog-row') && !document.querySelector('.catalog-loading')"), 'Résultats avancés chargés');
+  await capture('clair-avance');
+  await click('.advanced-search-button');
+  await until(() => localItem().enabled, 'Retour au document depuis les critères');
   localItem().click();
   await until(() => focused(local), 'Recherche avant changement');
   await click('.nav-view-button:last-child');
-  await until(() => read("document.querySelector('.content-editor')?.readOnly && !document.querySelector('.document-find')"), 'Corbeille lecture seule');
+  await until(() => read("document.querySelector('.content-editor')?.readOnly && !document.querySelector('.document-find-actions')"), 'Corbeille lecture seule');
   localItem().click();
   await until(() => focused(local), 'Recherche en corbeille');
   await win.webContents.insertText('Beta');

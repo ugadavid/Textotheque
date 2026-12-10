@@ -269,7 +269,7 @@ export default function DocumentCatalog({
             inputMode="search"
             value={searchQuery}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Rechercher dans Textothèque..."
+            placeholder="Rechercher dans Textothèque…"
             aria-label="Rechercher dans Textothèque"
             title="Rechercher - Ctrl+F"
           />

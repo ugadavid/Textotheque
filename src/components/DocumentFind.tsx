@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useImperativeHandle, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 
 export interface DocumentFindHandle {
   open(): void;
@@ -64,11 +64,11 @@ function revealMatch(area: HTMLTextAreaElement, offset: number, length: number) 
 interface Props {
   handle: RefObject<DocumentFindHandle>;
   editor: RefObject<HTMLTextAreaElement>;
+  input: RefObject<HTMLInputElement>;
   content: string;
 }
 
-export default function DocumentFind({ handle, editor, content }: Props) {
-  const input = useRef<HTMLInputElement>(null);
+export function useDocumentFind({ handle, editor, input, content }: Props) {
   const [query, setQuery] = useState<string | null>(null);
   const [anchor, setAnchor] = useState(0);
   const matches = useMemo(() => occurrences(content, query ?? ''), [content, query]);
@@ -107,7 +107,7 @@ export default function DocumentFind({ handle, editor, content }: Props) {
       input.current?.focus();
       input.current?.select();
     }
-  }, [open]);
+  }, [open, input]);
 
   useLayoutEffect(() => {
     const area = editor.current;
@@ -127,21 +127,10 @@ export default function DocumentFind({ handle, editor, content }: Props) {
     return true;
   }
 
-  if (!open) return null;
-  return <div className="document-find" role="search" aria-label="Recherche dans le document">
-    <input ref={input} value={query} aria-label="Rechercher dans le document"
-      placeholder="Rechercher dans ce document…" onChange={event => {
-        setAnchor(editor.current?.selectionStart ?? 0);
-        setQuery(event.target.value);
-      }} onKeyDown={event => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          step(event.shiftKey ? -1 : 1);
-        }
-      }} />
-    <output>{matches.length ? index + 1 : 0} / {matches.length}</output>
-    <button type="button" disabled={!matches.length} onClick={() => step(-1)} aria-label="Occurrence précédente" title="Occurrence précédente">↑</button>
-    <button type="button" disabled={!matches.length} onClick={() => step(1)} aria-label="Occurrence suivante" title="Occurrence suivante">↓</button>
-    <button type="button" onClick={close} aria-label="Fermer la recherche locale" title="Fermer (Échap)">×</button>
-  </div>;
+  function changeQuery(value: string) {
+    setAnchor(editor.current?.selectionStart ?? 0);
+    setQuery(value);
+  }
+
+  return { query, changeQuery, step, close, current: matches.length ? index + 1 : 0, total: matches.length };
 }
