@@ -1,3 +1,4 @@
+import type { HelpRequest } from './help';
 import type { EditAction, EditTarget } from './edit-menu';
 import type { DocumentInput, Folder, SpecialDocumentRole, TextDocument } from './document';
 import type { ExplorerOrder } from '../services/explorer-order';
@@ -10,6 +11,8 @@ import type { FileMenuAction, TextExportDraft, TextExportResult } from './text-e
 declare global {
   interface Window {
     textotheque: {
+      onOpenHelp: (callback: (request: HelpRequest) => void) => () => void;
+      setHelpOpen: (open: boolean) => Promise<void>;
       setLineNumbers: (visible: boolean) => Promise<void>;
       onToggleLineNumbers: (callback: () => void) => () => void;
       onGoToLine: (callback: () => void) => () => void;

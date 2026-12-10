@@ -1,3 +1,4 @@
+import type { HelpRequest } from '../src/types/help.js';
 import type { EditAction, EditTarget } from '../src/types/edit-menu.js';
 import type {
   CatalogDocument,
@@ -21,6 +22,12 @@ import type { SearchMenuAction, SearchMenuState } from './search-menu.js';
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const api = {
+  onOpenHelp: (callback: (request: HelpRequest) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: HelpRequest) => callback(request);
+    ipcRenderer.on('help:open', listener);
+    return () => { ipcRenderer.removeListener('help:open', listener); };
+  },
+  setHelpOpen: (open: boolean): Promise<void> => ipcRenderer.invoke('help:set-open', open),
   setLineNumbers: (visible: boolean): Promise<void> => ipcRenderer.invoke('view:set-line-numbers', visible),
   onToggleLineNumbers: (callback: () => void) => {
     const listener = () => callback();

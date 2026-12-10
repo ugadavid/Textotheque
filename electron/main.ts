@@ -1,3 +1,4 @@
+import type { HelpTab } from '../src/types/help.js';
 import type { EditAction, EditTarget } from '../src/types/edit-menu.js';
 import {
   app,
@@ -16,6 +17,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import electronSquirrelStartup from 'electron-squirrel-startup';
 import {
+  CURRENT_SCHEMA_VERSION,
   type DocumentCatalogOptions,
   type DocumentInput,
   type SavedSearchInput,
@@ -61,6 +63,7 @@ if (!electronSquirrelStartup) {
 let mainWindow: BrowserWindow | null = null;
 let libraryManager: ActiveLibraryManager | null = null;
 let libraryHistory: LibraryHistoryRegistry | null = null;
+let helpOpen = false;
 let closeApproved = false;
 let documentExportAvailable = false;
 let lineNumbersVisible = false;
@@ -107,6 +110,11 @@ function registerIpcHandler<Args extends unknown[], Result>(
 }
 
 function registerIpcHandlers(): void {
+  registerIpcHandler('help:set-open', (_event, open: boolean) => {
+    if (typeof open !== 'boolean' || open === helpOpen) return;
+    helpOpen = open;
+    refreshApplicationMenu();
+  });
   registerIpcHandler('view:set-line-numbers', (_event, visible: boolean) => {
     if (typeof visible !== 'boolean') throw new Error('Préférence de numérotation invalide.');
     lineNumbersVisible = visible;
@@ -418,10 +426,25 @@ function refreshApplicationMenu(): void {
         click: () => mainWindow?.webContents.send('tools:toggle-characters') }],
     },
   ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  const helpEntries: [HelpTab, string][] = [
+    ['presentation', 'Présentation de Textothèque…'], ['shortcuts', 'Raccourcis clavier…'],
+    ['version', 'Version…'], ['tools', 'Outils et composants…'],
+  ];
+  const help: MenuItemConstructorOptions = {
+    label: 'Aide',
+    submenu: helpEntries.map(([tab, label]) => ({
+      label, click: () => mainWindow?.webContents.send('help:open', {
+        tab, schema: CURRENT_SCHEMA_VERSION, packaged: app.isPackaged,
+      }),
+    })),
+  };
+  // Removing background commands from the modal menu also suspends their native accelerators.
+  const background = helpOpen ? template.map(({ label }) => ({ label, enabled: false, submenu: [] })) : template;
+  Menu.setApplicationMenu(Menu.buildFromTemplate([...background, help]));
 }
 
 async function createWindow(show = true): Promise<void> {
+  helpOpen = false;
   closeApproved = false;
   documentExportAvailable = false;
   mainWindow = new BrowserWindow({
@@ -440,6 +463,12 @@ async function createWindow(show = true): Promise<void> {
     },
   });
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (helpOpen) {
+      helpOpen = false;
+      refreshApplicationMenu();
+    }
+  });
   mainWindow.on('page-title-updated', event => event.preventDefault());
   if (process.platform === 'win32') {
     mainWindow.setAppDetails({ appId: appUserModelId, appIconPath: windowIcon });

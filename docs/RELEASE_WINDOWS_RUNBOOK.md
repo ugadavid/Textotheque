@@ -17,6 +17,7 @@ Une **release** est une version destinée à être distribuée. Un **rebuild** e
 ## 2. Vérifier la source et l’identité
 
 - Synchroniser `main` avec `origin/main` selon la mission. Relever `git rev-parse HEAD`, vérifier `git status --short` et `git diff --check`. Pour la fabrication finale, attendre un arbre propre en préservant les modifications existantes.
+- Lors d’un changement de version autorisé, mettre à jour ensemble `package.json`, les deux entrées du lockfile et la date de release dans `src/app-release.ts` (AAAA-MM-JJ). Un rebuild conserve cette date.
 - Comparer la version autorisée à `package.json` et à la version du projet dans `package-lock.json` (racine et entrée `packages[""]`). Sur un environnement Node neuf, suivre la procédure d’installation verrouillée ciblant Electron. [Distribution Windows](DISTRIBUTION_WINDOWS.md)
 - Si la chaîne a évolué, relire les derniers rapports de packaging. Vérifier les ressources d’identité modifiées avant la fabrication. Tout changement des identités suivantes relève d’une mission dédiée.
 
