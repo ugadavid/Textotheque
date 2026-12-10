@@ -1,7 +1,7 @@
 {
   "name": "textotheque",
   "productName": "Textotheque",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "description": "Application desktop locale d’écriture et de classement de textes",
   "author": "David",
   "private": true,

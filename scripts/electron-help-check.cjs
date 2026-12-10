@@ -82,7 +82,9 @@ async function checkHelp(win) {
   await open(2,'version');
   const version = require('../package.json').version;
   assert.equal(await read("document.querySelector('#help-content h2').textContent"), 'Textothèque ' + version);
-  assert.equal(await read("document.querySelector('time').textContent"), '22 novembre 2026');
+  const { releaseDate } = require('tsx/cjs/api').require('../src/app-release.ts', __filename);
+  const frenchDate = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long', timeZone:'UTC'}).format(new Date(releaseDate));
+  assert.equal(await read("document.querySelector('time').textContent"), frenchDate);
   assert.ok(await read("document.querySelector('#help-content').textContent.includes('Schéma de bibliothèque5')"));
   await open(3,'tools');
   const content = await read("document.querySelector('#help-content').textContent");
