@@ -63,6 +63,7 @@ let libraryManager: ActiveLibraryManager | null = null;
 let libraryHistory: LibraryHistoryRegistry | null = null;
 let closeApproved = false;
 let documentExportAvailable = false;
+let lineNumbersVisible = false;
 let explorerOrder: 'manual' | 'alphabetical' = 'manual';
 let editTarget: EditTarget = 'none';
 let searchMenuState: SearchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
@@ -106,6 +107,12 @@ function registerIpcHandler<Args extends unknown[], Result>(
 }
 
 function registerIpcHandlers(): void {
+  registerIpcHandler('view:set-line-numbers', (_event, visible: boolean) => {
+    if (typeof visible !== 'boolean') throw new Error('Préférence de numérotation invalide.');
+    lineNumbersVisible = visible;
+    const item = Menu.getApplicationMenu()?.getMenuItemById('line-numbers');
+    if (item) item.checked = visible;
+  });
   registerIpcHandler('view:set-explorer-order', (_event, order: typeof explorerOrder) => {
     if (order !== 'manual' && order !== 'alphabetical') throw new Error('Ordre de l’explorateur inconnu.');
     explorerOrder = order;
@@ -394,6 +401,14 @@ function refreshApplicationMenu(): void {
           checked: explorerOrder === order,
           click: () => mainWindow?.webContents.send('view:choose-explorer-order', order),
         })),
+      }, { type: 'separator' }, {
+        id: 'line-numbers', label: 'Numéros de ligne', type: 'checkbox',
+        accelerator: 'CommandOrControl+Shift+L', checked: lineNumbersVisible,
+        click: () => mainWindow?.webContents.send('view:toggle-line-numbers'),
+      }, {
+        id: 'go-to-line', label: 'Aller à la ligne…', accelerator: 'CommandOrControl+Shift+G',
+        enabled: searchMenuState.canFindDocument,
+        click: () => mainWindow?.webContents.send('view:go-to-line'),
       }],
     },
     buildSearchMenu(savedSearches, searchMenuState, sendSearchMenuAction),

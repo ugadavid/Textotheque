@@ -1,9 +1,11 @@
 import { useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { EditorLines } from './EditorLines';
 import { useDocumentFind, type DocumentFindHandle } from './DocumentFind';
 import type { TextDocument } from '../types/document';
 import { persistEditorPositions, type EditorPosition } from '../services/editor-positions';
 
 interface EditorPaneProps {
+  lineNumbers: boolean;
   documentFindRef: React.RefObject<DocumentFindHandle>;
   positions: Map<number, EditorPosition>;
   libraryPath?: string;
@@ -130,6 +132,7 @@ function ContentEditor({ contentEditorRef, documentFindRef, documentId, position
 }
 
 export default function EditorPane({
+  lineNumbers,
   documentFindRef,
   positions,
   libraryPath,
@@ -247,7 +250,8 @@ export default function EditorPane({
 
       {error ? <p className="error-message">{error}</p> : null}
       {notice ? <p className="success-message" role="status">{notice}</p> : null}
-      {document ? <ContentEditor
+      {document ? <EditorLines visible={lineNumbers} content={content} editor={contentEditorRef}>
+        <ContentEditor
           contentEditorRef={contentEditorRef}
           documentFindRef={documentFindRef}
           documentId={document.id}
@@ -258,7 +262,8 @@ export default function EditorPane({
           content={content}
           isDeleted={isDeleted}
           onContentChange={onContentChange}
-        /> : <div className="empty-editor-content">
+        />
+      </EditorLines> : <div className="empty-editor-content">
           <h2>Aucun document sélectionné</h2>
           <p>Créez un texte ou choisissez-en un dans la bibliothèque.</p>
         </div>}

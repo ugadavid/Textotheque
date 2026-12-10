@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { DocumentFindHandle } from './components/DocumentFind';
+import { useLineNumbers } from './services/line-numbers';
 import EditorPane from './components/EditorPane';
 import CharacterPalette from './components/CharacterPalette';
 import { loadEditorPositions } from './services/editor-positions';
@@ -228,6 +229,7 @@ function focusMountedEditor() {
 }
 
 export default function App() {
+  const lineNumbers = useLineNumbers();
   const explorerOrder = useExplorerOrder();
   const [documents, setDocuments] = useState<TextDocument[]>([]);
   const [catalogDocuments, setCatalogDocuments] = useState<CatalogDocument[]>([]);
@@ -2074,6 +2076,7 @@ export default function App() {
           onOpenSavedSearch={(id) => { void handleOpenSavedSearch(id); }}
         /> : <EditorPane
           key={JSON.stringify([libraryInfo?.path, selectedDocument?.id])}
+          lineNumbers={lineNumbers}
           documentFindRef={documentFindRef}
           positions={editorPositions}
           libraryPath={libraryInfo?.path}

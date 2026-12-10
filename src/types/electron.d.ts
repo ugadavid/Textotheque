@@ -10,6 +10,9 @@ import type { FileMenuAction, TextExportDraft, TextExportResult } from './text-e
 declare global {
   interface Window {
     textotheque: {
+      setLineNumbers: (visible: boolean) => Promise<void>;
+      onToggleLineNumbers: (callback: () => void) => () => void;
+      onGoToLine: (callback: () => void) => () => void;
       setExplorerOrder: (order: ExplorerOrder) => Promise<void>;
       onExplorerOrderChoice: (callback: (order: ExplorerOrder) => void) => () => void;
       setTheme: (theme: 'light' | 'dark') => Promise<void>;

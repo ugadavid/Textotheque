@@ -21,6 +21,17 @@ import type { SearchMenuAction, SearchMenuState } from './search-menu.js';
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const api = {
+  setLineNumbers: (visible: boolean): Promise<void> => ipcRenderer.invoke('view:set-line-numbers', visible),
+  onToggleLineNumbers: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('view:toggle-line-numbers', listener);
+    return () => { ipcRenderer.removeListener('view:toggle-line-numbers', listener); };
+  },
+  onGoToLine: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('view:go-to-line', listener);
+    return () => { ipcRenderer.removeListener('view:go-to-line', listener); };
+  },
   setExplorerOrder: (order: 'manual' | 'alphabetical'): Promise<void> => ipcRenderer.invoke('view:set-explorer-order', order),
   onExplorerOrderChoice: (callback: (order: 'manual' | 'alphabetical') => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, order: 'manual' | 'alphabetical') => callback(order);
