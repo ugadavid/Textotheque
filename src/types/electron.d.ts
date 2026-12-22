@@ -1,3 +1,4 @@
+import type { Theme } from '../../electron/theme';
 import type { Settings } from '../../electron/substitutions';
 import type { HelpRequest } from './help';
 import type { EditAction, EditTarget } from './edit-menu';
@@ -30,8 +31,8 @@ declare global {
       onGoToLine: (callback: () => void) => () => void;
       setExplorerOrder: (order: ExplorerOrder) => Promise<void>;
       onExplorerOrderChoice: (callback: (order: ExplorerOrder) => void) => () => void;
-      setTheme: (theme: 'light' | 'dark') => Promise<void>;
-      onThemeChoice: (callback: (theme: 'light' | 'dark') => void) => () => void;
+      setTheme: (theme: Theme) => Promise<void>;
+      onThemeChoice: (callback: (theme: Theme) => void) => () => void;
       getLibraryInfo: () => Promise<LibraryInfo>;
       getLibraryStartupNotice: () => Promise<string | null>;
       backupLibrary: () => Promise<LibraryBackupResult>;

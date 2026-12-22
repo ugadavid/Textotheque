@@ -1,0 +1,131 @@
+:root[data-theme="noel"] {
+  color-scheme: dark;
+  --app: #0c202a;
+  --pane: #102e32;
+  --workspace: #0b1c31;
+  --surface: #12283e;
+  --field: #112931;
+  --subtle: #1b3c43;
+  --table-heading: #203d48;
+  --status-bar: #0b232b;
+  --text: #fff6e6;
+  --text-secondary: #e7e5d7;
+  --text-muted: #b6cecd;
+  --border: #416161;
+  --border-control: #658182;
+  --separator: #345456;
+  --accent: #ffda8b;
+  --on-action: #281c16;
+  --selected: #205349;
+  --selected-text: #fff2c7;
+  --selected-border: #8ccfba;
+  --danger: #ffa698;
+  --error: #ffb8b2;
+  --warning: #ffcf95;
+  --favorite: #ffce63;
+  --folder: #f1bd76;
+  --folder-shadow: #06142380;
+  --focus-halo: #ffda8b26;
+  --match: #774321;
+  --handle-hover: #95cfbd;
+  --backdrop: #071321a6;
+  --dialog-shadow: #0007;
+  --popover-shadow: #0006;
+  --selection: #87304b;
+  --selection-text: #fffaf0;
+  --placeholder: #aec4c1;
+  --form-accent: var(--accent);
+
+  .navigation-pane, .metadata-pane {
+    background: linear-gradient(165deg, #163d3b, var(--pane) 32%, #0c242f);
+  }
+
+  .app-shell::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 19px;
+    z-index: 1;
+    background: url("./noel/guirlande.svg") repeat-x center top / 240px 19px;
+    pointer-events: none;
+  }
+
+  .navigation-home, .metadata-header h2, .empty-editor-content h2 {
+    color: var(--accent);
+  }
+
+  .special-button > button {
+    background: #76263c;
+    color: #fff0dc;
+  }
+
+  .special-button > button:is(:hover, .active) {
+    background: #ad3449;
+  }
+
+  .empty-editor-content {
+    color: var(--text);
+    text-shadow: 0 1px 5px #061124;
+    background: url("./noel/vallee.svg") center bottom / 100% 42% no-repeat,
+      radial-gradient(ellipse at bottom, #284867, transparent 75%);
+  }
+
+  /* Voile permanent sous la frappe, y compris pour un manuscrit qui remplit la fenêtre. */
+  .content-editor {
+    caret-color: var(--accent);
+    background-image: linear-gradient(#081d3199, #081d31ad), url("./noel/vallee.svg");
+    background-position: center bottom;
+    background-size: cover, 100% auto;
+    background-repeat: no-repeat;
+    background-attachment: local;
+    text-shadow: 0 1px 3px #0a1626;
+  }
+
+  .content-editor:placeholder-shown {
+    background-image: url("./noel/vallee.svg");
+    background-size: 100% 65%;
+  }
+
+  /* Utiliser seulement l'espace libre au-dessus du pied de fiche. */
+  .metadata-content::after, .metadata-pane:has(> .empty-state)::after {
+    content: "";
+    flex: 1 0 0;
+    min-height: 0;
+    max-height: 235px;
+    margin-top: auto;
+    background: url("./noel/surprise.svg") center bottom / contain no-repeat;
+    pointer-events: none;
+  }
+
+  .metadata-content::after {
+    margin-bottom: -18px;
+  }
+
+  .info-footer {
+    margin-top: 0;
+    order: 1;
+  }
+}
+
+/* Un seul passage à l'ouverture, sans capter les clics ni animer la frappe. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="noel"] .app-shell::after {
+    content: "";
+    position: fixed;
+    inset: 20px 0 30px;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    background:
+      radial-gradient(circle, #fff 1px, transparent 2px) 0 0 / 121px 143px,
+      radial-gradient(circle, #e4faff 1.6px, transparent 3px) 0 0 / 234px 205px,
+      radial-gradient(circle, #fcf6db 1px, transparent 2px) 0 0 / 187px 239px;
+    animation: neige-noel 4.5s linear;
+  }
+}
+
+@keyframes neige-noel {
+  0% { opacity: 0; }
+  20%, 62% { opacity: .7; }
+  100% { opacity: 0; background-position: 54px 190px, -38px 327px, 28px 255px; }
+}

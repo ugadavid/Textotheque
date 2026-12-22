@@ -52,6 +52,7 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
     case 'presentation': return <>
       <h2>Écrire et retrouver ses textes</h2>
       <p>Textothèque réunit vos textes dans une bibliothèque SQLite sur votre ordinateur. Vous pouvez écrire et consulter cette bibliothèque hors ligne. Les modifications du document sont sauvegardées automatiquement.</p>
+      <p>Dans Affichage → Thème, choisissez Clair, Sombre ou Noël. Votre choix est conservé pour toutes les bibliothèques de ce profil.</p>
       <p>Classez vos documents par dossier, suivez leur statut et ajoutez des favoris ou des notes internes. La flèche permet de choisir entre Me rappeler, Envie, Idées, TODO et TODO NOW! Chaque bibliothèque conserve ses cinq textes. Le bouton rouvre le dernier texte spécial utilisé et garde le nom de sa fonction, même si vous renommez le texte. Fichier → Ouvrir le TODO ouvre toujours le TODO historique.</p>
       <p>La recherche parcourt toute la bibliothèque. Ses critères avancés permettent, par exemple, de limiter les résultats à un dossier ou à un statut. Dans un document ouvert, vous pouvez parcourir directement les occurrences d’un mot.</p>
       <p>Dans le corps du texte, maintenez Ctrl au-dessus d’une adresse HTTP, HTTPS ou commençant par www. Quand la main apparaît, cliquez pour ouvrir la page dans le navigateur par défaut.</p>

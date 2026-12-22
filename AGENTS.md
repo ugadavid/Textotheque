@@ -1093,7 +1093,7 @@ textotheque:expanded-folders:v2
 textotheque:pane-layout:v2
 textotheque:editor-positions:v1:<chemin de la bibliothèque>
 textotheque:last-special:v1:<chemin de la bibliothèque> (rôle uniquement)
-textotheque:theme:v1 (light ou dark, global au profil)
+textotheque:theme:v1 (light, dark ou noel, global au profil)
 textotheque:explorer-order:v1 (manual ou alphabetical, global au profil)
 ```
 

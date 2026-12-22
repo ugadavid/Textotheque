@@ -1,3 +1,4 @@
+import type { Theme } from './theme.js';
 import type { Settings } from './substitutions.js';
 import type { HelpRequest } from '../src/types/help.js';
 import type { EditAction, EditTarget } from '../src/types/edit-menu.js';
@@ -67,9 +68,9 @@ const api = {
     ipcRenderer.on('view:choose-explorer-order', listener);
     return () => ipcRenderer.removeListener('view:choose-explorer-order', listener);
   },
-  setTheme: (theme: 'light' | 'dark'): Promise<void> => ipcRenderer.invoke('view:set-theme', theme),
-  onThemeChoice: (callback: (theme: 'light' | 'dark') => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, theme: 'light' | 'dark') => callback(theme);
+  setTheme: (theme: Theme): Promise<void> => ipcRenderer.invoke('view:set-theme', theme),
+  onThemeChoice: (callback: (theme: Theme) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, theme: Theme) => callback(theme);
     ipcRenderer.on('view:choose-theme', listener);
     return () => ipcRenderer.removeListener('view:choose-theme', listener);
   },

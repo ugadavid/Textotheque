@@ -3,12 +3,12 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { createTestTempDirectory, removeTestTempDirectory } = require('./test-temp-directory.cjs');
 
-async function runPreferenceSessions(script, label) {
+async function runPreferenceSessions(script, label, phases = ['first', 'restart', 'invalid']) {
   const { preview } = await import('vite');
   const server = await preview({preview: {port: 5173, strictPort: true}});
   const temp = createTestTempDirectory(label);
   try {
-    for (const phase of ['first', 'restart', 'invalid']) {
+    for (const phase of phases) {
       const args = [script, '--fixture', phase, '--user-data-dir=' + temp];
       if (process.argv.includes('--captures')) args.push('--captures');
       const child = spawn(require('electron'), args, {stdio: 'inherit', timeout: 45000,

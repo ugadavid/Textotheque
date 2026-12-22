@@ -11,6 +11,11 @@ async function wait(read, label) {
   throw Error(label);
 }
 
+function expectedTheme(phase) {
+  if (phase === 'restart') return 'dark';
+  return phase === 'noel' ? 'noel' : 'light';
+}
+
 async function checkWindow(win, phase, second) {
   const { Menu, nativeTheme } = require('electron');
   const read = (code) => win.webContents.executeJavaScript(code);
@@ -19,8 +24,8 @@ async function checkWindow(win, phase, second) {
   const menu = () => Menu.getApplicationMenu();
   const item = (theme) => menu()?.getMenuItemById('theme-' + theme);
   async function checkTheme(theme) {
-    await wait(async () => item(theme)?.checked && !item(theme === 'dark' ? 'light' : 'dark')?.checked &&
-      nativeTheme.themeSource === theme && await read('document.documentElement.dataset.theme') === theme,
+    await wait(async () => ['light', 'dark', 'noel'].every(id => item(id)?.checked === (id === theme)) &&
+      nativeTheme.themeSource === (theme === 'noel' ? 'dark' : theme) && await read('document.documentElement.dataset.theme') === theme,
     'Désaccord fenêtre/menu : ' + theme);
   }
   async function choose(theme) {
@@ -44,12 +49,17 @@ async function checkWindow(win, phase, second) {
   const snapshot = () => read("window.textotheque.listDocuments().then(rows => rows.map(({id, content, updated_at}) => ({id, content, updated_at})))");
 
   await has('.library-name');
-  await checkTheme(phase === 'restart' ? 'dark' : 'light');
+  await checkTheme(expectedTheme(phase));
   const display = menu().items.find((entry) => entry.label === 'Affichage');
   const themes = display.submenu.items.find((entry) => entry.label === 'Thème');
-  assert.deepEqual(themes.submenu.items.map(({label, type}) => [label, type]), [['Clair','radio'], ['Sombre','radio']]);
+  assert.deepEqual(themes.submenu.items.map(({label, type}) => [label, type]), [['Clair','radio'], ['Sombre','radio'], ['Noël','radio']]);
   if (phase === 'restart') {
     assert.equal(await read("localStorage.getItem('textotheque:theme:v1')"), 'dark');
+    await choose('noel');
+    return;
+  }
+  if (phase === 'noel') {
+    assert.equal(await read("localStorage.getItem('textotheque:theme:v1')"), 'noel');
     await read("localStorage.setItem('textotheque:theme:v1', 'inconnu')");
     return;
   }
@@ -116,6 +126,16 @@ async function checkWindow(win, phase, second) {
   assert.notEqual(await editorColor(), lightColor);
   assert.deepEqual(await checkInfo(), info);
   await capture('edition-dark');
+  const darkColor = await editorColor();
+  await choose('noel');
+  assert.deepEqual(await geometry(), editorLayout);
+  assert.deepEqual(await position(), coordinates);
+  assert.deepEqual(await snapshot(), before);
+  assert.deepEqual(await checkInfo(), info);
+  assert.notEqual(await editorColor(), lightColor);
+  assert.notEqual(await editorColor(), darkColor);
+  await capture('edition-noel');
+  await choose('dark');
   const handleColor = () => read("getComputedStyle(document.querySelector('.left-resize-handle')).backgroundColor");
   const handlePoint = await read(`(() => {
     const rect = document.querySelector('.left-resize-handle').getBoundingClientRect();
@@ -173,6 +193,10 @@ async function checkWindow(win, phase, second) {
   await choose('dark');
   assert.deepEqual(await geometry(), dialogLayout);
   await capture('dialogue-dark');
+  await choose('noel');
+  assert.deepEqual(await geometry(), dialogLayout);
+  await capture('dialogue-noel');
+  await choose('dark');
   await click('.confirm-dialog .secondary-button');
   await click('.advanced-search-button');
   await has('.catalog-row');
@@ -205,10 +229,13 @@ async function checkWindow(win, phase, second) {
   await capture('corbeille-dark');
   await click('.restore-button');
   await has('.content-editor:not([readonly])');
+  await choose('noel');
   win.webContents.send('library:menu-action', {action: 'known', path: second});
   await wait(() => read("document.querySelector('.library-name')?.textContent.includes('seconde.sqlite')"), 'Bascule bibliothèque');
-  await checkTheme('dark');
+  await checkTheme('noel');
   await has('.metadata-pane .empty-state');
+  await capture('vide-noel');
+  await choose('dark');
   assert.equal(await read("Boolean(document.querySelector('.metadata-pane :is(button, input, select, textarea)'))"), false);
 }
 
@@ -238,7 +265,7 @@ async function runWindow(temp, phase) {
       resolve(win.webContents.executeJavaScript('document.documentElement.dataset.theme'))));
     win.webContents.once('did-finish-load', async () => {
       try {
-        assert.equal(await initialTheme, phase === 'restart' ? 'dark' : 'light');
+        assert.equal(await initialTheme, expectedTheme(phase));
         await checkWindow(win, phase, second);
         console.log('Thème OK : ' + phase);
         win.close();
@@ -249,5 +276,5 @@ async function runWindow(temp, phase) {
 }
 
 const fixture = process.argv.indexOf('--fixture');
-(fixture >= 0 ? runWindow(path.dirname(process.env.TEXTOTHEQUE_DB_PATH), process.argv[fixture + 1]) : runPreferenceSessions(__filename, 'theme'))
+(fixture >= 0 ? runWindow(path.dirname(process.env.TEXTOTHEQUE_DB_PATH), process.argv[fixture + 1]) : runPreferenceSessions(__filename, 'theme', ['first', 'restart', 'noel', 'invalid']))
   .catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,3 +1,4 @@
+import { themes, isTheme, type Theme } from './theme.js';
 import { loadSettings, saveSettings } from './substitution-store.js';
 import { webDestination } from './web-url.js';
 import { isSpecialRole } from './special-roles.js';
@@ -81,6 +82,8 @@ const log = new DiagnosticLog(path.join(testRoot ?? process.env.LOCALAPPDATA ?? 
 let diagnosticOpen = false;
 let helpOpen = false;
 let substitutionsOpen = false;
+// Noël et Sombre partagent les contrôles natifs. Le menu garde le choix exact.
+let selectedTheme: Theme = 'light';
 let closeApproved = false;
 let documentExportAvailable = false;
 let lineNumbersVisible = false;
@@ -290,9 +293,10 @@ function registerIpcHandlers(): void {
     const item = Menu.getApplicationMenu()?.getMenuItemById(`explorer-order-${order}`);
     if (item) item.checked = true;
   });
-  registerIpcHandler('view:set-theme', (_event, theme: 'light' | 'dark') => {
-    if (theme !== 'light' && theme !== 'dark') throw new Error('Thème inconnu.');
-    nativeTheme.themeSource = theme;
+  registerIpcHandler('view:set-theme', (_event, theme: Theme) => {
+    if (!isTheme(theme)) throw new Error('Thème inconnu.');
+    selectedTheme = theme;
+    nativeTheme.themeSource = theme === 'noel' ? 'dark' : theme;
     const choice = Menu.getApplicationMenu()?.getMenuItemById(`theme-${theme}`);
     if (choice) choice.checked = true;
   });
@@ -629,11 +633,11 @@ function refreshApplicationMenu(): void {
       label: 'Affichage',
       submenu: [{
         label: 'Thème',
-        submenu: (['light', 'dark'] as const).map((theme) => ({
+        submenu: themes.map(({ id: theme, label }) => ({
           id: `theme-${theme}`,
-          label: theme === 'light' ? 'Clair' : 'Sombre',
+          label,
           type: 'radio',
-          checked: nativeTheme.themeSource === theme || (theme === 'light' && nativeTheme.themeSource === 'system'),
+          checked: selectedTheme === theme,
           click: () => mainWindow?.webContents.send('view:choose-theme', theme),
         })),
       }, {
