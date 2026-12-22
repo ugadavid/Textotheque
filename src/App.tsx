@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom';
+import type { FileMenuAction } from './types/text-export';
 import {
   useCallback,
   useEffect,
@@ -304,6 +306,7 @@ export default function App() {
   const isDirtyRef = useRef(false);
   const libraryOperationRef = useRef(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectionRequest = useRef(0);
   const editorContextRef = useRef(0);
   const nextSaveRequestRef = useRef(0);
   const latestDraftRef = useRef<DocumentSaveSnapshot | null>(null);
@@ -1001,48 +1004,86 @@ export default function App() {
   async function handleSelectDocument(
     id: number,
     nextView?: DocumentView,
-    nextFolderId?: number | null
+    nextFolderId?: number | null,
+    command?: Extract<FileMenuAction, { action: 'open-document' }>
   ): Promise<boolean> {
-    if (id === selectedDocument?.id) {
-      setBranchSelected(false);
-      if (nextView) {
-        setDocumentView(nextView);
-        setSelectedFolderId(nextFolderId ?? null);
-      }
-      setCatalogVisible(false);
-      hideSearchResults();
-      return true;
+    const path = libraryInfo?.path;
+    const context = editorContextRef.current;
+    const request = ++selectionRequest.current;
+    const valid = () => context === editorContextRef.current && path === activeLibraryPathRef.current &&
+      request === selectionRequest.current && !libraryOperationRef.current;
+    const current = id === selectedDocument?.id;
+    const finish = (result: 'visible' | 'failed' | 'cancelled') => {
+      if (command) window.textotheque.finishFileOpen(command.operation, result);
+      return result === 'visible';
+    };
+    if (!path || (command && command.libraryPath !== path)) {
+      setError('Cette entrée ne correspond plus à la bibliothèque active.');
+      return finish('failed');
     }
+    if (!current && !(await confirmDiscardUnsavedChanges())) return finish('cancelled');
+    if (!valid()) return finish('failed');
 
-    if (!(await confirmDiscardUnsavedChanges())) {
-      return false;
-    }
-
-    setError(null);
-    let document: TextDocument | null;
+    const draft = latestDraftRef.current;
+    let target: TextDocument | null;
     try {
-      document = await selectDocument(id);
-    } catch (loadError: unknown) {
-      showOperationError('select-document', loadError, 'Impossible de charger le document.');
-      return false;
+      if (current) {
+        // Validate the menu entry without fetching or replacing the live draft.
+        if (command) await selectDocument(id, path, command.operation, true);
+        target = selectedDocument;
+      } else {
+        target = nextView === 'trash' ? await getDocument(id) : await selectDocument(id, path, command?.operation);
+      }
+      if (!valid()) return finish('failed');
+      if (!target || target.id !== id || Boolean(target.deleted_at) !== (nextView === 'trash')) {
+        throw new Error('Ce document n’est plus disponible.');
+      }
+      if (!current && draft && latestDraftRef.current && !sameDocumentInput(draft.input, latestDraftRef.current.input)) {
+        setError('Le texte a changé pendant l’ouverture. Réessayez.');
+        return finish('failed');
+      }
+    } catch (error) {
+      if (valid()) {
+        if (command) setError('Impossible d’ouvrir ce document. Vérifiez la bibliothèque et la Corbeille.');
+        else showOperationError('select-document', error, 'Impossible de charger le document.');
+      }
+      return finish('failed');
     }
-    if (document) {
-      if (nextView) {
+
+    const opened = target;
+    const show = () => {
+      if (command) {
+        setDocumentView(opened.special_role === 'todo' ? 'all' : opened.folder_id === null ? 'unfiled' : 'folder');
+        setSelectedFolderId(opened.special_role === 'todo' ? null : opened.folder_id);
+      } else if (nextView) {
         setDocumentView(nextView);
         setSelectedFolderId(nextFolderId ?? null);
       }
+      setBranchSelected(false);
       setCatalogVisible(false);
       hideSearchResults();
-      applyDocument(document);
-      try {
-        await refreshDocuments(document.id, nextView ?? documentView, nextFolderId ?? selectedFolderId);
-      } catch (loadError: unknown) {
-        showOperationError('refresh-after-select-document', loadError, 'Document ouvert, mais actualisation impossible.');
+      if (!current) {
+        applyDocument(opened);
+        if (!opened.deleted_at) setDocuments(rows => rows.map(row => row.id === id ? opened : row));
       }
-      focusEditor();
+    };
+    if (!command) {
+      show();
+      if (!current) focusEditor();
       return true;
     }
-    return false;
+
+    // A native command is complete only once React has mounted the requested editor.
+    flushSync(show);
+    const editor = document.querySelector<HTMLTextAreaElement>('.content-editor');
+    const active = latestDraftRef.current;
+    if (!editor?.getClientRects().length || getComputedStyle(editor).visibility !== 'visible' || editor.readOnly || editor.dataset.documentId !== String(id) ||
+        active?.documentId !== id || active.libraryPath !== path || editor.value !== active.input.content.replace(/\r\n?/g, '\n')) {
+      setError('L’affichage du document n’a pas pu être confirmé.');
+      return finish('failed');
+    }
+    editor.focus({ preventScroll: true });
+    return finish('visible');
   }
 
   function captureCurrentSaveSnapshot(): DocumentSaveSnapshot | null {
@@ -1370,12 +1411,29 @@ export default function App() {
   }));
 
   useEffect(() => window.textotheque.onFileMenuAction((menuAction) => {
-    if (menuAction.action === 'open-todo') {
-      void handleOpenTodo();
+    if (confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOperationRef.current ||
+        document.querySelector('.help-dialog, .go-to-line')) {
+      if (menuAction.action === 'open-document') window.textotheque.finishFileOpen(menuAction.operation, 'failed');
       return;
     }
-    const snapshot = latestTextExportRef.current;
-    if (snapshot) void handleExportTextDocument({ ...snapshot });
+    switch (menuAction.action) {
+      case 'open-todo':
+        void handleOpenTodo();
+        break;
+      case 'export-text': {
+        const snapshot = latestTextExportRef.current;
+        if (snapshot) void handleExportTextDocument({ ...snapshot });
+        break;
+      }
+      case 'open-document':
+        if (menuAction.operation && Number.isSafeInteger(menuAction.id)) {
+          void handleSelectDocument(menuAction.id, undefined, undefined, menuAction);
+        }
+        break;
+      case 'unavailable':
+        setError('Ce document n’est plus disponible dans la bibliothèque active.');
+        break;
+    }
   }));
 
   useEffect(() => window.textotheque.onSearchMenuAction((menuAction: SearchMenuAction) => {

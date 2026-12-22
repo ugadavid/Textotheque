@@ -1,3 +1,4 @@
+import { documentMenus, type Origin } from './file-menu.js';
 import { randomUUID } from 'node:crypto';
 import { DiagnosticLog, failureCode } from './diagnostic.js';
 import type { HelpTab } from '../src/types/help.js';
@@ -117,7 +118,7 @@ function registerIpcHandler<Args extends unknown[], Result>(
       return await handler(event, ...(args as Args));
     } catch (error) {
       const code = failureCode(error);
-      if (channel !== 'documents:update' && !channel.startsWith('diagnostic:')) {
+      if (channel !== 'documents:update' && !(channel === 'documents:mark-opened' && args[2]) && !channel.startsWith('diagnostic:')) {
         log.record('IPC', channel, 'exécution', code);
       }
       console.error(`[IPC ${channel}]`, code);
@@ -128,7 +129,52 @@ function registerIpcHandler<Args extends unknown[], Result>(
   });
 }
 
+// Only a native click can start an opening. Keep the database instance as well as
+// the path so even switching away and back invalidates a detached menu item.
+type Opening = { db: TextothequeDatabase; id: number; origin: Origin; start: number; checked: boolean };
+const openings = new Map<string, Opening>();
+
+function refreshFileMenu() {
+  try { refreshApplicationMenu(); }
+  catch { log.record('IPC', 'file:refresh', 'menu', 'MENU_FAILED'); }
+}
+
+function afterChange<T>(value: T): T {
+  refreshFileMenu();
+  return value;
+}
+
+function requestOpen(db: TextothequeDatabase, origin: Origin, id: number) {
+  if (helpOpen || diagnosticOpen || !mainWindow) return;
+  const operation = randomUUID();
+  const start = Date.now();
+  log.record('IPC', origin, 'demande', 'PENDING', operation, start);
+  try {
+    if (getDatabase() !== db) throw Object.assign(new Error(), { code: 'WRONG_LIBRARY' });
+    if (!db.isFileMenuTarget(id, origin === 'file:favorite')) throw Object.assign(new Error(), { code: 'UNAVAILABLE' });
+    const libraryPath = db.getLibraryInfo().path;
+    if (openings.size >= 32) openings.delete(openings.keys().next().value!);
+    openings.set(operation, { db, id, origin, start, checked: false });
+    sendFileMenuAction({ action: 'open-document', id, libraryPath, operation });
+  } catch (error) {
+    openings.delete(operation);
+    log.record('IPC', origin, 'cible', failureCode(error), operation, start);
+    refreshFileMenu();
+    sendFileMenuAction({ action: 'unavailable' });
+  }
+}
+
 function registerIpcHandlers(): void {
+  ipcMain.on('file:open-result', (_event, operation: string, result: unknown) => {
+    const attempt = openings.get(operation);
+    if (!attempt || (result !== 'visible' && result !== 'cancelled' && result !== 'failed')) return;
+    openings.delete(operation);
+    const { db, origin, start, checked } = attempt;
+    const code = getDatabase() !== db ? 'WRONG_LIBRARY' : result === 'cancelled' ? 'DISCARDED' :
+      result === 'visible' && checked ? 'VISIBLE' : 'OPEN_FAILED';
+    log.record('Interface', origin, 'affichage', code, operation, start);
+    if (code === 'OPEN_FAILED' || code === 'WRONG_LIBRARY') refreshFileMenu();
+  });
   registerIpcHandler('diagnostic:view', (_event, cutoff?: number) => {
     if (cutoff !== undefined && (!Number.isSafeInteger(cutoff) || Math.abs(cutoff - Date.now()) > 120000)) throw Error();
     return log.view(cutoff);
@@ -196,7 +242,7 @@ function registerIpcHandlers(): void {
     getLibraryManager().openCandidate(candidatePath, migrationApproved).then((result) => {
       if (result.status === 'opened') {
         searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
-        refreshApplicationMenu();
+        refreshFileMenu();
       }
       return result;
     })
@@ -218,7 +264,7 @@ function registerIpcHandlers(): void {
     const result = getLibraryManager().createCandidate(candidatePath);
     if (result.status === 'created') {
       searchMenuState = { activeSavedSearchId: null, modified: false, canSave: true, canFindDocument: false };
-      refreshApplicationMenu();
+      refreshFileMenu();
     }
     return result;
   });
@@ -323,10 +369,10 @@ function registerIpcHandlers(): void {
     if (!database.isCurrentLibraryPath(expectedLibraryPath)) throw new Error('Le contexte de bibliothèque a changé.');
     database.deleteEmptyFolder(id);
   });
-  registerIpcHandler('folders:rename', (_event, id: number, name: string) => getDatabase().renameFolder(id, name));
-  registerIpcHandler('documents:create', (_event, folderId: number | null) => getDatabase().createDocument(folderId));
+  registerIpcHandler('folders:rename', (_event, id: number, name: string) => afterChange(getDatabase().renameFolder(id, name)));
+  registerIpcHandler('documents:create', (_event, folderId: number | null) => afterChange(getDatabase().createDocument(folderId)));
   registerIpcHandler('documents:get-or-create-special', (_event, role: SpecialDocumentRole) =>
-    getDatabase().getOrCreateSpecialDocument(role)
+    afterChange(getDatabase().getOrCreateSpecialDocument(role))
   );
   registerIpcHandler('documents:get', (_event, id: number) => getDatabase().getDocument(id));
   registerIpcHandler('documents:update', (_event, id: number, input: DocumentInput, expectedLibraryPath?: string) => {
@@ -346,15 +392,40 @@ function registerIpcHandlers(): void {
       }
       const saved = database.updateDocument(id, input, progress);
       log.record('SQLite', 'documents:update', 'commit', 'VERIFIED', operation, start);
-      return saved;
+      return afterChange(saved);
     } catch (error) {
       log.record(step === 'cible' ? 'IPC' : 'SQLite', 'documents:update', step, failureCode(error), operation, start);
       throw error;
     }
   });
-  registerIpcHandler('documents:mark-opened', (_event, id: number) => getDatabase().markOpened(id));
-  registerIpcHandler('documents:trash', (_event, id: number) => getDatabase().trashDocument(id));
-  registerIpcHandler('documents:restore', (_event, id: number) => getDatabase().restoreDocument(id));
+  registerIpcHandler('documents:mark-opened', (_event, id: number, library: string, operation?: string, current?: boolean) => {
+    const attempt = operation ? openings.get(operation) : undefined;
+    try {
+      const db = getDatabase();
+      if (!library || !db.isCurrentLibraryPath(library) ||
+          (operation && (!attempt || attempt.db !== db || attempt.id !== id || attempt.checked))) {
+        throw Object.assign(new Error(), { code: 'WRONG_LIBRARY' });
+      }
+      if (attempt && !db.isFileMenuTarget(id, attempt.origin === 'file:favorite')) {
+        throw Object.assign(new Error(), { code: 'UNAVAILABLE' });
+      }
+      const target = current && attempt ? null : db.markOpened(id);
+      if (attempt) {
+        attempt.checked = true;
+        log.record('SQLite', attempt.origin, 'cible', 'PENDING', operation, attempt.start);
+      }
+      return target ? afterChange(target) : null;
+    } catch (error) {
+      if (attempt && operation) {
+        openings.delete(operation);
+        log.record('SQLite', attempt.origin, 'cible', failureCode(error), operation, attempt.start);
+      }
+      refreshFileMenu();
+      throw error;
+    }
+  });
+  registerIpcHandler('documents:trash', (_event, id: number) => afterChange(getDatabase().trashDocument(id)));
+  registerIpcHandler('documents:restore', (_event, id: number) => afterChange(getDatabase().restoreDocument(id)));
   registerIpcHandler('documents:empty-trash', () => getDatabase().emptyTrash());
   registerIpcHandler('app:approve-close', () => {
     closeApproved = true;
@@ -408,11 +479,14 @@ function refreshApplicationMenu(): void {
         click: () => sendLibraryMenuAction({ action: 'known', path: library.path }),
       }))
     : [{ label: 'Aucune bibliothèque connue', enabled: false }];
-  const savedSearches = manager.getDatabase().listSavedSearches();
+  const db = manager.getDatabase();
+  const savedSearches = db.listSavedSearches();
   const template: MenuItemConstructorOptions[] = [
     {
       label: 'Fichier',
       submenu: [
+        ...documentMenus(db, (origin, id) => requestOpen(db, origin, id)),
+        { type: 'separator' },
         {
           label: 'Ouvrir le TODO',
           accelerator: 'CommandOrControl+Shift+T',

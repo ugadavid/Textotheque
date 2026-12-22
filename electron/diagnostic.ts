@@ -7,6 +7,8 @@ const limits = { days: 14, fileBytes: 512 * 1024, totalBytes: 8 * 1024 * 1024, e
 const managed = /^textotheque-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}-\d{5}\.jsonl$/;
 const causes = {
   PENDING: 'Issue inconnue', VERIFIED: 'Lecture conforme et transaction validée',
+  VISIBLE: 'Document affiché dans l’éditeur', OPEN_FAILED: 'Ouverture non confirmée',
+  MENU_FAILED: 'Actualisation du menu impossible', DISCARDED: 'Changement de texte annulé',
   WRONG_LIBRARY: 'Bibliothèque différente', MISMATCH: 'Relecture non conforme',
   UNAVAILABLE: 'Document absent ou en corbeille', CANCELLED: 'Annulation volontaire',
   SQLITE_CONSTRAINT_TRIGGER: 'Écriture refusée par une contrainte', SQLITE_CONSTRAINT: 'Contrainte SQLite',
@@ -18,7 +20,7 @@ type Code = keyof typeof causes;
 export function failureCode(error: unknown): Code {
   if (error instanceof Error && /^Cannot open database/i.test(error.message)) return 'SQLITE_CANTOPEN';
   const code = (error as {code?: unknown})?.code;
-  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['PENDING','VERIFIED','CANCELLED'].includes(code)) return code as Code;
+  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['PENDING','VERIFIED','CANCELLED','VISIBLE','DISCARDED'].includes(code)) return code as Code;
   if (typeof code === 'string') {
     for (const family of ['SQLITE_CANTOPEN', 'SQLITE_IOERR', 'SQLITE_BUSY', 'SQLITE_READONLY', 'SQLITE_CONSTRAINT'] as const) {
       if (code.startsWith(family + '_')) return family;
@@ -28,7 +30,7 @@ export function failureCode(error: unknown): Code {
 }
 
 export class DiagnosticLog {
-  readonly actions = new Set(['documents:update', 'signalement', 'save-response', 'preferences', 'interface']);
+  readonly actions = new Set(['file:recent', 'file:favorite', 'file:refresh', 'documents:update', 'signalement', 'save-response', 'preferences', 'interface']);
   private readonly session = randomUUID();
   private buffer: DiagnosticEvent[] = [];
   private queue: DiagnosticEvent[] = [];
@@ -57,13 +59,14 @@ export class DiagnosticLog {
 
   record(component: string, action: string, step: string, code: Code, operation: string = randomUUID(), start = this.now()) {
     const time = this.now();
-    const result = code === 'PENDING' ? 'unknown' : code === 'VERIFIED' ? 'success' :
-      code === 'CANCELLED' ? 'cancelled' : 'error';
+    const result = code === 'PENDING' ? 'unknown' : (code === 'VERIFIED' || code === 'VISIBLE') ? 'success' :
+      (code === 'CANCELLED' || code === 'DISCARDED') ? 'cancelled' : 'error';
     const event: DiagnosticEvent = {
       utc: new Date(time).toISOString(), application: 'Textotheque', platform: process.platform,
       version: this.version, environment: this.environment, session: this.session, operation,
       component, action, step, durationMs: Math.max(0, time - start),
-      expected: action === 'documents:update' ? 'Instantané conforme sur la cible' :
+      expected: action === 'file:recent' || action === 'file:favorite' ? 'Document demandé visible' :
+        action === 'documents:update' ? 'Instantané conforme sur la cible' :
         code === 'CANCELLED' ? 'Abandon sans copie' : 'Opération terminée',
       observed: code === 'PENDING' ? 'Dernière étape atteinte, suite inconnue' : causes[code],
       severity: result === 'error' ? 'error' : 'info', result, code, cause: causes[code],
@@ -85,8 +88,8 @@ export class DiagnosticLog {
       /^\d+\.\d+\.\d+$/.test(event.version) && uuid.test(event.operation) && uuid.test(event.session) &&
       Number.isSafeInteger(event.durationMs) && event.durationMs >= 0 && new Date(event.utc).toISOString() === event.utc &&
       this.actions.has(event.action) && ['Interface', 'IPC', 'SQLite'].includes(event.component) &&
-      ['instantané reçu', 'cible', 'écriture', 'relecture', 'validation', 'commit', 'exécution', 'traitement', 'annulation'].includes(event.step) &&
-      ['Instantané conforme sur la cible', 'Abandon sans copie', 'Opération terminée'].includes(event.expected) &&
+      ['demande', 'affichage', 'menu', 'instantané reçu', 'cible', 'écriture', 'relecture', 'validation', 'commit', 'exécution', 'traitement', 'annulation'].includes(event.step) &&
+      ['Document demandé visible', 'Instantané conforme sur la cible', 'Abandon sans copie', 'Opération terminée'].includes(event.expected) &&
       ['unknown','success','cancelled','error'].includes(event.result) && ['info','error'].includes(event.severity) &&
       Object.hasOwn(causes, event.code) && event.cause === causes[event.code as Code] &&
       event.observed === (event.code === 'PENDING' ? 'Dernière étape atteinte, suite inconnue' : event.cause);

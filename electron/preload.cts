@@ -131,7 +131,10 @@ const api = {
   getDocument: (id: number): Promise<TextDocument | null> => ipcRenderer.invoke('documents:get', id),
   updateDocument: (id: number, input: DocumentInput, expectedLibraryPath?: string): Promise<TextDocument> =>
     ipcRenderer.invoke('documents:update', id, input, expectedLibraryPath),
-  markOpened: (id: number): Promise<TextDocument> => ipcRenderer.invoke('documents:mark-opened', id),
+  markOpened: (id: number, library: string, operation?: string, current?: boolean): Promise<TextDocument | null> =>
+    ipcRenderer.invoke('documents:mark-opened', id, library, operation, current),
+  finishFileOpen: (operation: string, result: 'visible' | 'cancelled' | 'failed') =>
+    ipcRenderer.send('file:open-result', operation, result),
   trashDocument: (id: number): Promise<TextDocument> => ipcRenderer.invoke('documents:trash', id),
   restoreDocument: (id: number): Promise<TextDocument> => ipcRenderer.invoke('documents:restore', id),
   emptyTrash: (): Promise<number> => ipcRenderer.invoke('documents:empty-trash'),

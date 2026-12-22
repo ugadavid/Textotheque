@@ -36,8 +36,8 @@ export async function getDocument(id: number): Promise<TextDocument | null> {
   return window.textotheque.getDocument(id);
 }
 
-export async function selectDocument(id: number): Promise<TextDocument | null> {
-  return window.textotheque.markOpened(id);
+export async function selectDocument(id: number, library: string, operation?: string, current?: boolean): Promise<TextDocument | null> {
+  return window.textotheque.markOpened(id, library, operation, current);
 }
 
 export async function saveDocument(id: number, input: DocumentInput, expectedLibraryPath: string): Promise<TextDocument> {

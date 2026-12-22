@@ -1738,15 +1738,39 @@ export class TextothequeDatabase {
     return folder;
   }
 
-  markOpened(id: number): TextDocument {
-    const now = nowIso();
-    this.db.prepare(`UPDATE documents SET last_opened_at = @now WHERE id = @id`).run({ id, now });
+  private static readonly recentDocuments = `SELECT id, title, folder_id FROM documents
+    WHERE deleted_at IS NULL AND last_opened_at IS NOT NULL
+    ORDER BY last_opened_at DESC, id DESC LIMIT 15`;
+  private static readonly favoriteDocuments = `SELECT id, title, folder_id FROM documents
+    WHERE deleted_at IS NULL AND favorite = 1`;
 
-    const document = this.getDocument(id);
-    if (!document) {
-      throw new Error('Le document ouvert est introuvable.');
-    }
-    return document;
+  isFileMenuTarget(id: number, favorite: boolean): boolean {
+    const source = favorite ? TextothequeDatabase.favoriteDocuments : TextothequeDatabase.recentDocuments;
+    return Boolean(this.db.prepare(`SELECT 1 FROM (${source}) WHERE id = ?`).get(id));
+  }
+
+  fileMenuDocuments() {
+    type Row = Pick<TextDocument, 'id' | 'title' | 'folder_id'>;
+    return {
+      recent: this.db.prepare(TextothequeDatabase.recentDocuments).all() as Row[],
+      favorites: this.db.prepare(TextothequeDatabase.favoriteDocuments).all() as Row[],
+    };
+  }
+
+  markOpened(id: number): TextDocument {
+    return this.db.transaction(() => {
+      const now = nowIso();
+      const write = this.db.prepare(`UPDATE documents SET last_opened_at = @now
+        WHERE id = @id AND deleted_at IS NULL`).run({ id, now });
+      const document = this.getDocument(id);
+      if (!document || document.deleted_at !== null) {
+        throw Object.assign(new Error('Document indisponible.'), { code: 'UNAVAILABLE' });
+      }
+      if (write.changes !== 1 || document.last_opened_at !== now) {
+        throw Object.assign(new Error('Ouverture non confirmée.'), { code: 'OPEN_FAILED' });
+      }
+      return document;
+    })();
   }
 
   trashDocument(id: number): TextDocument {

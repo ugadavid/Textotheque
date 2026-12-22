@@ -46,6 +46,10 @@ app.whenReady().then(async () => {
   const availability = [];
   let updateCount = 0;
 
+  ipcMain.handle('saved-searches:list', () => []);
+  for (const channel of ['view:set-line-numbers', 'view:set-theme', 'view:set-explorer-order', 'search:set-menu-state', 'edit:set-target']) {
+    ipcMain.handle(channel, () => undefined);
+  }
   ipcMain.handle('library:get-info', () => ({
     path: 'C:\\temporary\\text-export.sqlite', fileName: 'text-export.sqlite',
     applicationId: 1413830735, userVersion: 5, isTextotheque: true,

@@ -16,6 +16,7 @@ app
       exportAvailable = available;
     });
     ipcMain.handle('file:export-text', (event, draft) => {
+      event.sender.send('file:menu-action', { action: 'open-document', id: 8, operation: 'fixture', libraryPath: 'fixture.sqlite' });
       event.sender.send('file:menu-action', { action: 'open-todo' });
       event.sender.send('file:menu-action', { action: 'export-text' });
       return { canceled: false, fileName: `${draft.title}.txt` };
@@ -251,7 +252,7 @@ app
         const openedLibrary = await api.openLibrary(chosenLibrary.inspection.path, true);
         const inspectedLibrary = await api.inspectLibrary('C:\\temporary\\known.sqlite');
         const fileMenuActions = [];
-        const unsubscribeFileMenu = api.onFileMenuAction((action) => { fileMenuActions.push(action.action); });
+        const unsubscribeFileMenu = api.onFileMenuAction((action) => { fileMenuActions.push(action); });
         await api.setDocumentExportAvailable(true);
         const textExport = await api.exportTextDocument({ title: 'Brouillon', content: 'exact\\ncontent' });
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -308,7 +309,9 @@ app
             openedLibrary.library.fileName === 'other.sqlite' &&
             openedLibrary.backupPath.endsWith('pre-migration.sqlite') &&
             inspectedLibrary.status === 'compatible' &&
-            fileMenuActions.join(',') === 'open-todo,export-text' &&
+            fileMenuActions.map(item => item.action).join(',') === 'open-document,open-todo,export-text' &&
+            fileMenuActions[0].id === 8 && fileMenuActions[0].operation === 'fixture' &&
+            fileMenuActions[0].libraryPath === 'fixture.sqlite' &&
             textExport.canceled === false &&
             textExport.fileName === 'Brouillon.txt' &&
             receivedMenuAction?.action === 'new' &&

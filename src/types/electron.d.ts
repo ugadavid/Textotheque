@@ -61,7 +61,8 @@ declare global {
       getOrCreateSpecialDocument: (role: SpecialDocumentRole) => Promise<TextDocument>;
       getDocument: (id: number) => Promise<TextDocument | null>;
       updateDocument: (id: number, input: DocumentInput, expectedLibraryPath?: string) => Promise<TextDocument>;
-      markOpened: (id: number) => Promise<TextDocument>;
+      markOpened: (id: number, library: string, operation?: string, current?: boolean) => Promise<TextDocument | null>;
+      finishFileOpen: (operation: string, result: 'visible' | 'cancelled' | 'failed') => void;
       trashDocument: (id: number) => Promise<TextDocument>;
       restoreDocument: (id: number) => Promise<TextDocument>;
       emptyTrash: () => Promise<number>;

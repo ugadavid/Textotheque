@@ -53,6 +53,7 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
       <p>Textothèque réunit vos textes dans une bibliothèque SQLite sur votre ordinateur. Vous pouvez écrire et consulter cette bibliothèque hors ligne. Les modifications du document sont sauvegardées automatiquement.</p>
       <p>Classez vos documents par dossier, suivez leur statut et ajoutez des favoris ou des notes internes. Chaque bibliothèque possède aussi son propre texte TODO.</p>
       <p>La recherche parcourt toute la bibliothèque. Ses critères avancés permettent, par exemple, de limiter les résultats à un dossier ou à un statut. Dans un document ouvert, vous pouvez parcourir directement les occurrences d’un mot.</p>
+      <p>Dans Fichier, Récents reprend les 15 derniers documents ouverts dans la bibliothèque active. Favoris retrouve tous les textes marqués avec l’étoile du volet Info. Les deux listes excluent la Corbeille.</p>
       <p>Dans Outils → Diagnostic…, ouvrez le dossier des logs ou dépliez une opération pour en copier le détail. « Quelque chose n’a pas fonctionné » fige les deux minutes précédant le clic. Relisez votre description et retirez les traces si besoin. La copie reste locale, sans envoi. En mode dégradé, les nouvelles traces disparaissent à la fermeture.</p>
       <p>Le menu Fichier permet d’exporter le texte courant. Pour sauvegarder toute la bibliothèque, utilisez « Sauvegarder une copie… » dans le menu Bibliothèque.</p>
     </>;

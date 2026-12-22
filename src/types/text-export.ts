@@ -8,4 +8,6 @@ export interface TextExportResult {
   fileName: string | null;
 }
 
-export type FileMenuAction = { action: 'export-text' | 'open-todo' };
+export type FileMenuAction =
+  | { action: 'export-text' | 'open-todo' | 'unavailable' }
+  | { action: 'open-document'; id: number; libraryPath: string; operation: string };

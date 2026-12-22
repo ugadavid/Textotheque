@@ -122,6 +122,7 @@ function ContentEditor({ contentEditorRef, documentFindRef, documentId, position
   return <textarea
     ref={contentEditorRef}
     className="content-editor"
+    data-document-id={documentId}
     value={content}
     onChange={(event) => onContentChange(event.target.value)}
     onKeyDown={handleContentKeyDown}

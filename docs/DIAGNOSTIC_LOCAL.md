@@ -24,7 +24,9 @@ Tab et Maj+Tab parcourent les commandes. Échap ou × ferme le panneau. Les comm
 
 ## Interpréter le résultat
 
-- `success` indique une sauvegarde vérifiée. Le processus principal contrôle la bibliothèque de l’instantané. SQLite met à jour le document actif, vérifie la ligne affectée et relit son identifiant, son titre nettoyé, son contenu, ses notes, son statut, son favori, son dossier et son format dans la transaction. La confirmation suit le commit. Un brouillon plus récent reste à enregistrer.
+Depuis **Fichier → Récents** ou **Favoris**, les actions `file:recent` et `file:favorite` relient demande, contrôle de cible et affichage. Le résultat `success` exige la bonne bibliothèque, le bon document et un éditeur visible conforme au brouillon. Une entrée périmée est refusée. Annuler le changement de texte conserve le brouillon. Une panne de reconstruction du menu apparaît séparément sous `file:refresh`, même si le document s’est ouvert.
+
+- Pour `documents:update`, `success` indique une sauvegarde vérifiée. Le processus principal contrôle la bibliothèque de l’instantané. SQLite met à jour le document actif, vérifie la ligne affectée et relit son identifiant, son titre nettoyé, son contenu, ses notes, son statut, son favori, son dossier et son format dans la transaction. La confirmation suit le commit. Un brouillon plus récent reste à enregistrer.
 - `error` indique un échec établi. Par exemple, `MISMATCH` interrompt la transaction en cas d’écart. Conserver le document ouvert, vérifier le brouillon et le dossier puis réessayer avec Ctrl+S. Après une erreur, la reprise est manuelle.
 - `cancelled` est une annulation volontaire informative.
 - `unknown` décrit une étape atteinte sans preuve de l’issue à ce stade. En l’absence de résultat final après interruption, vérifier le document avant de conclure.
