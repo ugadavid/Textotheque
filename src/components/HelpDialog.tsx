@@ -22,7 +22,7 @@ const shortcuts = {
     ['Entrée / Maj+Entrée', 'En recherche locale, passer à l’occurrence suivante ou précédente.'],
   ],
   'Navigation et affichage': [
-    ['Ctrl+Shift+T', 'Ouvrir le TODO de la bibliothèque.'],
+    ['Ctrl+Shift+T', 'Ouvrir le TODO historique, quel que soit le choix du bouton.'],
     ['Ctrl+Shift+L', 'Afficher ou masquer les numéros de ligne.'],
     ['Ctrl+Shift+G', 'Saisir un numéro de ligne pour y placer le curseur.'],
   ],
@@ -51,7 +51,7 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
     case 'presentation': return <>
       <h2>Écrire et retrouver ses textes</h2>
       <p>Textothèque réunit vos textes dans une bibliothèque SQLite sur votre ordinateur. Vous pouvez écrire et consulter cette bibliothèque hors ligne. Les modifications du document sont sauvegardées automatiquement.</p>
-      <p>Classez vos documents par dossier, suivez leur statut et ajoutez des favoris ou des notes internes. Chaque bibliothèque possède aussi son propre texte TODO.</p>
+      <p>Classez vos documents par dossier, suivez leur statut et ajoutez des favoris ou des notes internes. La flèche permet de choisir entre Me rappeler, Envie, Idées, TODO et TODO NOW! Chaque bibliothèque conserve ses cinq textes. Le bouton rouvre le dernier texte spécial utilisé. Fichier → Ouvrir le TODO ouvre toujours le TODO historique.</p>
       <p>La recherche parcourt toute la bibliothèque. Ses critères avancés permettent, par exemple, de limiter les résultats à un dossier ou à un statut. Dans un document ouvert, vous pouvez parcourir directement les occurrences d’un mot.</p>
       <p>Dans Fichier, Récents reprend les 15 derniers documents ouverts dans la bibliothèque active. Favoris retrouve tous les textes marqués avec l’étoile du volet Info. Les deux listes excluent la Corbeille.</p>
       <p>Dans Outils → Diagnostic…, ouvrez le dossier des logs ou dépliez une opération pour en copier le détail. « Quelque chose n’a pas fonctionné » fige les deux minutes précédant le clic. Relisez votre description et retirez les traces si besoin. La copie reste locale, sans envoi. En mode dégradé, les nouvelles traces disparaissent à la fermeture.</p>

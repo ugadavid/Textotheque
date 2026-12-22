@@ -58,7 +58,7 @@ try {
   assert.equal(report.statusVersion, `v${report.version}`);
   assert.equal(report.protocol, 'file:');
   assert.equal(report.preload, true);
-  assert.equal(report.schemaVersion, 5);
+  assert.equal(report.schemaVersion, 6);
   assert.equal(report.autosave, true);
   assert.equal(report.search, true);
   assert.equal(report.todo, true);

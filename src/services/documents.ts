@@ -28,8 +28,12 @@ export async function createDocument(folderId: number | null = null): Promise<Te
   return window.textotheque.createDocument(folderId);
 }
 
-export async function getOrCreateSpecialDocument(role: SpecialDocumentRole): Promise<TextDocument> {
-  return window.textotheque.getOrCreateSpecialDocument(role);
+export function beginSpecial(role: SpecialDocumentRole, library: string, id: number | null) {
+  return window.textotheque.beginSpecial(role, library, id);
+}
+
+export function getOrCreateSpecialDocument(role: SpecialDocumentRole, library: string, operation: string, current: boolean) {
+  return window.textotheque.getOrCreateSpecialDocument(role, library, operation, current);
 }
 
 export async function getDocument(id: number): Promise<TextDocument | null> {

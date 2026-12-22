@@ -18,7 +18,7 @@ interface EditorPaneProps {
   error: string | null;
   notice: string | null;
   isDeleted: boolean;
-  isTodo: boolean;
+  specialButton: React.ReactNode;
   advancedSearchActive: boolean;
   searchQuery: string;
   navigationVisible: boolean;
@@ -30,7 +30,6 @@ interface EditorPaneProps {
   onClearSearch: () => void;
   onToggleNavigation: () => void;
   onToggleMetadata: () => void;
-  onOpenTodo: () => void;
   onOpenAdvancedSearch: () => void;
   onRestore: () => void;
 }
@@ -146,7 +145,7 @@ export default function EditorPane({
   error,
   notice,
   isDeleted,
-  isTodo,
+  specialButton,
   advancedSearchActive,
   searchQuery,
   navigationVisible,
@@ -158,7 +157,6 @@ export default function EditorPane({
   onClearSearch,
   onToggleNavigation,
   onToggleMetadata,
-  onOpenTodo,
   onOpenAdvancedSearch,
   onRestore,
 }: EditorPaneProps) {
@@ -179,16 +177,7 @@ export default function EditorPane({
         >
           <span className="navigation-toggle-icon" aria-hidden="true" />
         </button>
-        <button
-          className={isTodo ? 'secondary-button todo-toolbar-button active' : 'secondary-button todo-toolbar-button'}
-          type="button"
-          onClick={onOpenTodo}
-          title="Ouvrir le TODO — Ctrl+Shift+T"
-          aria-label="Ouvrir le TODO"
-          aria-pressed={isTodo}
-        >
-          TODO
-        </button>
+        {specialButton}
         <div className="title-row">
           {document ? <>
             {isDirty ? <span className="title-dirty-marker" aria-label="Modifications non sauvegardees">*</span> : null}

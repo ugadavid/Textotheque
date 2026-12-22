@@ -15,7 +15,7 @@ declare global {
       diagnosticView: (cutoff?: number) => Promise<import('./diagnostic').DiagnosticView>;
       diagnosticFolder: () => Promise<boolean>;
       diagnosticModal: (open: boolean) => Promise<void>;
-      diagnosticEvent: (action: 'interface' | 'preferences' | 'cancel-report' | 'save-response') => void;
+      diagnosticEvent: (action: 'special-memory' | 'interface' | 'preferences' | 'cancel-report' | 'save-response') => void;
       onOpenHelp: (callback: (request: HelpRequest) => void) => () => void;
       setHelpOpen: (open: boolean) => Promise<void>;
       setLineNumbers: (visible: boolean) => Promise<void>;
@@ -58,7 +58,8 @@ declare global {
       onEditAction: (callback: (action: EditAction) => void) => () => void;
       renameFolder: (id: number, name: string) => Promise<Folder>;
       createDocument: (folderId?: number | null) => Promise<TextDocument>;
-      getOrCreateSpecialDocument: (role: SpecialDocumentRole) => Promise<TextDocument>;
+      beginSpecial: (role: SpecialDocumentRole, library: string, id: number | null) => Promise<string>;
+      getOrCreateSpecialDocument: (role: SpecialDocumentRole, library: string, operation: string, current: boolean) => Promise<TextDocument | null>;
       getDocument: (id: number) => Promise<TextDocument | null>;
       updateDocument: (id: number, input: DocumentInput, expectedLibraryPath?: string) => Promise<TextDocument>;
       markOpened: (id: number, library: string, operation?: string, current?: boolean) => Promise<TextDocument | null>;

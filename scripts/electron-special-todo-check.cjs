@@ -66,6 +66,97 @@ function createSchemaTwoFixture(db, applicationId) {
   db.pragma('user_version = 2');
 }
 
+async function checkMigration() {
+  const verify = require('node:assert/strict');
+  const { ActiveLibraryManager } = await import('../dist-electron/library-manager.js');
+  const schema = require('node:fs').readFileSync(path.join(__dirname, 'fixtures/schema-v5.sql'), 'utf8');
+  function raw(file, run) {
+    const db = new Database(file);
+    try { return run(db); } finally { db.close(); }
+  }
+  function snapshot(file) {
+    return raw(file, db => {
+      verify.equal(db.pragma('integrity_check', { simple: true }), 'ok');
+      verify.equal(db.pragma('application_id', { simple: true }), 1413830735);
+      return ['documents', 'folders', 'saved_searches', 'saved_search_folders', 'saved_search_statuses', 'sqlite_sequence']
+        .map(table => db.prepare('SELECT * FROM ' + table + ' ORDER BY 1').all())
+        .concat(db.prepare("SELECT name,sql FROM sqlite_master WHERE tbl_name='documents' AND type IN ('trigger','index') ORDER BY name").all());
+    });
+  }
+  const version = file => raw(file, db => db.pragma('user_version', { simple: true }));
+  const file = databasePath('historical');
+  const empty = databasePath('empty');
+  for (const f of [file, empty]) raw(f, db => db.exec(schema + 'PRAGMA application_id=1413830735; PRAGMA user_version=5;'));
+  raw(file, db => db.exec(`
+    INSERT INTO folders(name) VALUES ('Atelier');
+    INSERT INTO documents(title,content,special_role,notes,favorite,folder_id,last_opened_at,deleted_at) VALUES
+      ('Carnet','Noisettes','todo','notes',1,NULL,'2026-02-01',NULL),
+      ('TODO','Ordinaire',NULL,'',0,1,NULL,NULL),
+      ('Idées','Ancien',NULL,'',0,NULL,NULL,'2026-02-02');
+    INSERT INTO documents(id,title) VALUES (42,'Retiré');
+    DELETE FROM documents WHERE id=42;
+    INSERT INTO saved_searches VALUES (1,'Pistes','Noisettes',1,1,1,'all',0,0,'all',NULL,NULL,'all',NULL,NULL,'title','asc','2026-02-01','2026-02-01');
+    INSERT INTO saved_search_folders VALUES (1,1);
+    INSERT INTO saved_search_statuses VALUES (1,'active');
+  `));
+  const before = snapshot(file);
+  const manager = new ActiveLibraryManager(databasePath('initial'));
+  try {
+    const initial = manager.getDatabase();
+    verify.equal((await manager.openCandidate(file, false)).status, 'needs-migration');
+    const pragma = Database.prototype.pragma;
+    let failed;
+    try {
+      Database.prototype.pragma = function(name, ...args) {
+        if (name === 'integrity_check' && this.name === file) throw Error('Incident volontaire avant validation');
+        return pragma.call(this, name, ...args);
+      };
+      failed = await manager.openCandidate(file, true);
+    } finally { Database.prototype.pragma = pragma; }
+    verify.equal(failed.status, 'migration-failed');
+    verify.equal(manager.getDatabase(), initial);
+    for (const f of [file, failed.backupPath]) {
+      verify.equal(version(f), 5);
+      verify.deepEqual(snapshot(f), before);
+    }
+    const result = await manager.openCandidate(file, true);
+    verify.equal(result.status, 'opened');
+    verify.equal(version(result.backupPath), 5);
+    verify.deepEqual(snapshot(result.backupPath), before);
+    verify.equal(version(file), 6);
+    verify.deepEqual(snapshot(file), before);
+    const db = manager.getDatabase();
+    const matches = term => raw(file, conn => conn.prepare('SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?').pluck().all(term));
+    verify.deepEqual(matches('noisettes'), [1]);
+    const todo = db.getOrCreateSpecialDocument('todo');
+    verify.equal(todo.id, 1);
+    updateDocument(db, todo, { content: 'Châtaignes' });
+    verify.deepEqual(matches('noisettes'), []);
+    verify.deepEqual(matches('chataignes'), [1]);
+    for (const [role, title] of Object.entries({ reminder:'Me rappeler', wish:'Envie', ideas:'Idées', todo:'Carnet', todo_now:'TODO NOW!' })) {
+      const doc = db.getOrCreateSpecialDocument(role);
+      verify.equal(doc.title, title);
+      verify.equal(doc.id, db.getOrCreateSpecialDocument(role).id);
+      if (role !== 'todo') verify.ok(doc.id > 42);
+      verify.throws(() => db.trashDocument(doc.id));
+      raw(file, conn => verify.throws(() => conn.prepare('INSERT INTO documents(special_role) VALUES (?)').run(role), /UNIQUE/));
+    }
+    db.trashDocument(2);
+    const after = snapshot(file);
+    verify.throws(() => db.getOrCreateSpecialDocument('other'));
+    verify.deepEqual(snapshot(file), after);
+    const backup = databasePath('snapshot');
+    await db.backupTo(backup);
+    for (const f of [empty, file, backup]) {
+      verify.equal((await manager.openCandidate(f, true)).status, 'opened');
+      verify.equal(version(f), 6);
+      if (f === empty) verify.deepEqual(manager.getDatabase().listDocuments(), []);
+      else verify.deepEqual(snapshot(f), after);
+    }
+    console.log('v5 → v6, rollback, séquence, FTS, cinq rôles, sauvegardes et réouverture OK');
+  } finally { manager.close(); }
+}
+
 app.whenReady().then(async () => {
   const openDatabases = [];
   let successMessage;
@@ -75,7 +166,7 @@ app.whenReady().then(async () => {
       CURRENT_SCHEMA_VERSION,
       TEXTOTHEQUE_APPLICATION_ID,
     } = await import('../dist-electron/database.js');
-    assert(CURRENT_SCHEMA_VERSION === 5, 'Le test TODO doit utiliser le schema 5.');
+    assert(CURRENT_SCHEMA_VERSION === 6, 'Le test TODO doit utiliser le schema 6.');
 
     const openDatabase = (name) => {
       const db = createTextothequeDatabase(databasePath(name));
@@ -192,7 +283,7 @@ app.whenReady().then(async () => {
     fixture.close();
     const migrated = createTextothequeDatabase(migrationPath);
     openDatabases.push(migrated);
-    assert(migrated.getLibraryInfo().userVersion === 5, 'La migration v2 vers v5 n a pas abouti.');
+    assert(migrated.getLibraryInfo().userVersion === 6, 'La migration v2 vers v6 n a pas abouti.');
     const migratedDocument = migrated.listDocuments().find((document) => document.title === 'tot_20260816_04');
     assert(migratedDocument?.content === 'Contenu v2 conserve' && migratedDocument.notes === 'Note v2',
       'La migration v2 vers v3 a altere le document existant.');
@@ -202,7 +293,8 @@ app.whenReady().then(async () => {
     assert(migrated.getOrCreateSpecialDocument('todo').special_role === 'todo',
       'La creation du TODO echoue apres migration v2 vers v3.');
 
-    successMessage = 'special TODO: schema 5, lazy creation, permanence, backup and independent libraries ok';
+    await checkMigration();
+    successMessage = 'special TODO: schema 6, lazy creation, permanence, backup and independent libraries ok';
   } finally {
     for (const db of openDatabases.splice(0)) db.close();
     removeTestTempDirectory(tempDirectory);

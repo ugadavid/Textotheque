@@ -94,12 +94,12 @@ app.whenReady().then(async () => {
     } = await import('../dist-electron/database.js');
     const { buildSearchMenu } = await import('../dist-electron/search-menu.js');
 
-    assert(CURRENT_SCHEMA_VERSION === 5, 'Le schema courant doit etre 5.');
+    assert(CURRENT_SCHEMA_VERSION === 6, 'Le schema courant doit etre 6.');
     const before = inspectTextothequeLibrary(libraryAPath);
     assert(before.compatibility === 'legacy-textotheque' && before.userVersion === 4, 'La fixture v4 doit demander une migration.');
     const dbA = createTextothequeDatabase(libraryAPath);
     openDatabases.push(dbA);
-    assert(dbA.getLibraryInfo().userVersion === 5, 'La migration 4 vers 5 n a pas abouti.');
+    assert(dbA.getLibraryInfo().userVersion === 6, 'La migration 4 vers 6 n a pas abouti.');
     assert(dbA.listSavedSearches().length === 0, 'Une base v4 migree doit commencer sans recherche enregistree.');
     assert(dbA.searchDocuments(baseCriteria({ query: 'instrument', fields: ['content'], sortBy: 'relevance', direction: 'asc' })).some((row) => row.title === 'Document v4'), 'FTS ou document v4 perdu pendant la migration.');
     assert(dbA.listDocuments().some((document) => document.special_role === 'todo'), 'Le TODO v4 a ete perdu.');
@@ -140,7 +140,7 @@ app.whenReady().then(async () => {
     };
     assert(JSON.stringify({ name: created.name, ...criteriaOf(created) }) === JSON.stringify(expectedRoundTrip), 'Le round-trip complet a modifie la definition.');
     assert(dbA.listSavedSearches()[0]?.name === 'Soutenance récente' && !Object.hasOwn(dbA.listSavedSearches()[0], 'query'), 'La liste des recherches n est pas legere.');
-    assert(dbA.searchDocuments(criteriaOf(created)).some((row) => row.id === branchDocument.id), 'La recherche enregistree ne reutilise pas correctement le moteur existant.');
+    assert(dbA.searchDocuments(criteriaOf(created), new Date(2026, 7, 16, 12)).some((row) => row.id === branchDocument.id), 'La recherche enregistree ne reutilise pas correctement le moteur existant.');
 
     let duplicateError = null;
     try { dbA.createSavedSearch({ ...complexInput, folderSelection: { folderIds: [], includeUnclassified: false } }); } catch (error) { duplicateError = error; }

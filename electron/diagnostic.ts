@@ -8,6 +8,7 @@ const managed = /^textotheque-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[
 const causes = {
   PENDING: 'Issue inconnue', VERIFIED: 'Lecture conforme et transaction validée',
   VISIBLE: 'Document affiché dans l’éditeur', OPEN_FAILED: 'Ouverture non confirmée',
+  MEMORY_FAILED: 'Préférence du bouton non enregistrée',
   MENU_FAILED: 'Actualisation du menu impossible', DISCARDED: 'Changement de texte annulé',
   WRONG_LIBRARY: 'Bibliothèque différente', MISMATCH: 'Relecture non conforme',
   UNAVAILABLE: 'Document absent ou en corbeille', CANCELLED: 'Annulation volontaire',
@@ -30,7 +31,7 @@ export function failureCode(error: unknown): Code {
 }
 
 export class DiagnosticLog {
-  readonly actions = new Set(['file:recent', 'file:favorite', 'file:refresh', 'documents:update', 'signalement', 'save-response', 'preferences', 'interface']);
+  readonly actions = new Set(['special:open', 'special:memory', 'file:recent', 'file:favorite', 'file:refresh', 'documents:update', 'signalement', 'save-response', 'preferences', 'interface']);
   private readonly session = randomUUID();
   private buffer: DiagnosticEvent[] = [];
   private queue: DiagnosticEvent[] = [];
@@ -65,7 +66,7 @@ export class DiagnosticLog {
       utc: new Date(time).toISOString(), application: 'Textotheque', platform: process.platform,
       version: this.version, environment: this.environment, session: this.session, operation,
       component, action, step, durationMs: Math.max(0, time - start),
-      expected: action === 'file:recent' || action === 'file:favorite' ? 'Document demandé visible' :
+      expected: action === 'special:open' || action === 'file:recent' || action === 'file:favorite' ? 'Document demandé visible' :
         action === 'documents:update' ? 'Instantané conforme sur la cible' :
         code === 'CANCELLED' ? 'Abandon sans copie' : 'Opération terminée',
       observed: code === 'PENDING' ? 'Dernière étape atteinte, suite inconnue' : causes[code],

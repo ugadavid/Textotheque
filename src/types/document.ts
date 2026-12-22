@@ -1,6 +1,7 @@
 export type ContentFormat = 'plain' | 'markdown' | 'rich';
 export type DocumentStatus = 'draft' | 'active' | 'to_review' | 'final' | 'archived';
-export type SpecialDocumentRole = 'todo';
+import type { SpecialDocumentRole } from '../../electron/special-roles';
+export type { SpecialDocumentRole };
 
 export interface TextDocument {
   id: number;

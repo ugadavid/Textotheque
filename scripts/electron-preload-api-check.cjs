@@ -8,7 +8,7 @@ app
       path: 'C:\\temporary\\textotheque.sqlite',
       fileName: 'textotheque.sqlite',
       applicationId: 1413830735,
-      userVersion: 5,
+      userVersion: 6,
       isTextotheque: true,
     }));
     let exportAvailable = false;
@@ -32,7 +32,7 @@ app
     ipcMain.handle('library:open', (_event, candidatePath, migrationApproved) => ({
       status: 'opened',
       inspection: { path: candidatePath, compatibility: 'compatible' },
-      library: { path: candidatePath, fileName: 'other.sqlite', applicationId: 1413830735, userVersion: 5, isTextotheque: true },
+      library: { path: candidatePath, fileName: 'other.sqlite', applicationId: 1413830735, userVersion: 6, isTextotheque: true },
       backupPath: migrationApproved ? 'C:\\temporary\\pre-migration.sqlite' : null,
     }));
     ipcMain.handle('library:inspect', (_event, candidatePath) => ({
@@ -44,7 +44,7 @@ app
     });
     ipcMain.handle('library:create', (_event, candidatePath) => ({
       status: 'created',
-      library: { path: candidatePath, fileName: 'created.sqlite', applicationId: 1413830735, userVersion: 5, isTextotheque: true },
+      library: { path: candidatePath, fileName: 'created.sqlite', applicationId: 1413830735, userVersion: 6, isTextotheque: true },
     }));
     ipcMain.handle('documents:list', () => []);
     ipcMain.handle('documents:list-catalog', (_event, options) => [{
@@ -87,6 +87,7 @@ app
       folder_id: folderId,
       special_role: null,
     }));
+    ipcMain.handle('special:begin', (_event, role, library) => role === 'todo' && library ? 'fixture' : null);
     ipcMain.handle('documents:get-or-create-special', (_event, role) => ({
       id: 2,
       title: 'TODO',
@@ -267,7 +268,9 @@ app
         const folders = await api.listFolders();
         const createdFolder = await api.createFolder(null);
         const created = await api.createDocument(createdFolder.id);
-        const todo = await api.getOrCreateSpecialDocument('todo');
+        const op = await api.beginSpecial('todo', libraryInfo.path, null);
+        if (!op) throw Error('Début ouverture spéciale');
+        const todo = await api.getOrCreateSpecialDocument('todo', libraryInfo.path, op, false);
         const renamedFolder = await api.renameFolder(createdFolder.id, 'Notes');
         const trashed = await api.trashDocument(created.id);
         const restored = await api.restoreDocument(created.id);
@@ -292,7 +295,7 @@ app
             !Object.prototype.hasOwnProperty.call(searchDocuments[0], 'content') &&
             libraryInfo.fileName === 'textotheque.sqlite' &&
             libraryInfo.applicationId === 1413830735 &&
-            libraryInfo.userVersion === 5 &&
+            libraryInfo.userVersion === 6 &&
             savedSearches[0].name === 'Soutenance récente' &&
             savedSearch.id === 7 &&
             createdSavedSearch.folderSelection.folderIds.join(',') === '2,4' &&

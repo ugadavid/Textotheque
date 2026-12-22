@@ -80,7 +80,7 @@ let libraryInfo = {
   path: 'C:\\temporary\\test-ui.sqlite',
   fileName: 'test-ui.sqlite',
   applicationId: 1413830735,
-  userVersion: 5,
+  userVersion: 6,
   isTextotheque: true,
 };
 const forcedFailureCounts = new Map();
@@ -125,7 +125,7 @@ app
       if (libraryInspectInvocations === 1) event.sender.send('library:menu-action', { action: 'known', path: candidatePath });
       return {
         status: 'compatible',
-        inspection: { path: candidatePath, fileName: path.basename(candidatePath), readable: true, applicationId: 1413830735, userVersion: 5, isTextotheque: true, compatibility: 'compatible' },
+        inspection: { path: candidatePath, fileName: path.basename(candidatePath), readable: true, applicationId: 1413830735, userVersion: 6, isTextotheque: true, compatibility: 'compatible' },
         library: null,
         backupPath: null,
       };
@@ -350,7 +350,9 @@ app
       documents = [created, ...documents];
       return cloneDocument(created);
     });
-    ipcMain.handle('documents:get-or-create-special', (_event, role) => {
+    ipcMain.handle('special:begin', () => 'fixture');
+    ipcMain.handle('documents:get-or-create-special', (_event, role, _library, _operation, current) => {
+      if (current) return null;
       rejectIfForced('documents:get-or-create-special');
       specialDocumentInvocations += 1;
       const existing = documents.find((document) => document.special_role === role);
@@ -1824,7 +1826,7 @@ app
         };
 
         let todoButton = document.querySelector('.todo-toolbar-button');
-        if (!todoButton || todoButton.title !== 'Ouvrir le TODO — Ctrl+Shift+T') {
+        if (!todoButton || todoButton.title !== 'TODO') {
           throw new Error('TODO toolbar button or tooltip missing');
         }
         findButton('.nav-view-button', 'Tous les textes').click();

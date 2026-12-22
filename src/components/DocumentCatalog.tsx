@@ -1,3 +1,4 @@
+import { specialTitles } from '../../electron/special-roles';
 import type { ReactNode } from 'react';
 import type { CatalogDocument, CatalogSortDirection, CatalogSortField } from '../types/catalog';
 import type { DocumentStatus, Folder } from '../types/document';
@@ -44,7 +45,7 @@ interface DocumentCatalogProps {
   searchQuery: string;
   navigationVisible: boolean;
   metadataVisible: boolean;
-  isTodo: boolean;
+  specialButton: ReactNode;
   searching: boolean;
   onAdvancedSearch: () => void;
   folders: Folder[];
@@ -60,7 +61,6 @@ interface DocumentCatalogProps {
   onClearSearch: () => void;
   onToggleNavigation: () => void;
   onToggleMetadata: () => void;
-  onOpenTodo: () => void;
   onSaveSearchAs: () => void;
   onUpdateSavedSearch: () => void;
   onRenameSavedSearch: () => void;
@@ -195,7 +195,7 @@ export default function DocumentCatalog({
   searchQuery,
   navigationVisible,
   metadataVisible,
-  isTodo,
+  specialButton,
   searching,
   onAdvancedSearch,
   folders,
@@ -211,7 +211,6 @@ export default function DocumentCatalog({
   onClearSearch,
   onToggleNavigation,
   onToggleMetadata,
-  onOpenTodo,
   onSaveSearchAs,
   onUpdateSavedSearch,
   onRenameSavedSearch,
@@ -244,16 +243,7 @@ export default function DocumentCatalog({
         >
           <span className="navigation-toggle-icon" aria-hidden="true" />
         </button>
-        <button
-          className={isTodo ? 'secondary-button todo-toolbar-button active' : 'secondary-button todo-toolbar-button'}
-          type="button"
-          onClick={onOpenTodo}
-          title="Ouvrir le TODO — Ctrl+Shift+T"
-          aria-label="Ouvrir le TODO"
-          aria-pressed={isTodo}
-        >
-          TODO
-        </button>
+        {specialButton}
         <div className="catalog-heading">
           {!searching && <p className="eyebrow">Bibliothèque</p>}
           <h1 id="catalog-title">{searching ? 'Recherche' : 'Tous les textes'}</h1>
@@ -462,7 +452,7 @@ export default function DocumentCatalog({
                       <span className="catalog-cell-text">{document.title.trim() || 'Sans titre'}</span>
                       {'snippet' in document && document.snippet ? <span className="catalog-snippet">{renderSnippet(document.snippet)}</span> : null}
                     </span>
-                    {document.specialRole === 'todo' ? <span className="catalog-todo-badge">TODO</span> : null}
+                    {document.specialRole ? <span className="catalog-todo-badge">{specialTitles[document.specialRole]}</span> : null}
                   </td>
                   <td><span className="catalog-cell-text">{document.folderName ?? 'Non classé'}</span></td>
                   <td><span className="catalog-status-badge">{document.status}</span></td>

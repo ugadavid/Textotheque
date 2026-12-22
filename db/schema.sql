@@ -1,4 +1,4 @@
--- Snapshot documentaire du schema SQLite courant (user_version = 5).
+-- Snapshot documentaire du schema SQLite courant (user_version = 6).
 -- La source canonique executee et les migrations versionnees vivent dans
 -- electron/database.ts. Ce fichier n'est pas charge par l'application.
 -- Les ecritures applicatives fournissent des timestamps ISO UTC explicites ; les defaults SQL restent des filets de secours.
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS documents (
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'to_review', 'final', 'archived')),
   favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
   folder_id INTEGER,
-  special_role TEXT CHECK (special_role IS NULL OR special_role IN ('todo')),
+  special_role TEXT CHECK (special_role IS NULL OR special_role IN ('reminder', 'wish', 'ideas', 'todo', 'todo_now')),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   last_opened_at TEXT,

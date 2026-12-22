@@ -41,9 +41,12 @@ async function check(win) {
   const db = new (require('better-sqlite3'))(process.env.TEXTOTHEQUE_DB_PATH);
   const row = () => db.prepare("SELECT title,content,notes,favorite,status,folder_id FROM documents WHERE special_role='todo'").get();
   try {
-    await read("document.querySelector('.todo-toolbar-button').click()");
-    await wait('!!'+editor);
+    const openTodo = async () => {
+      await read("document.querySelector('.todo-toolbar-button').click()");
+      await wait('!!'+editor);
+    };
     if(phase==='restart') {
+      await openTodo();
       assert.deepEqual(row(),draft);
       assert.equal(await read(editor+'.value'),draft.content);
       assert.equal((await events()).filter(e=>e.code==='SQLITE_CONSTRAINT_TRIGGER').length,1);
@@ -73,6 +76,7 @@ async function check(win) {
     assert.equal((await events())[0].result,'cancelled');
     key('Escape');
     await wait("!document.querySelector('.diagnostic')");
+    await openTodo();
     await set('.content-editor',body);
     await status('Sauvegardé');
     assert.equal(row().content,body);

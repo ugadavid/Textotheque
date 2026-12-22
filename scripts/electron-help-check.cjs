@@ -85,7 +85,7 @@ async function checkHelp(win) {
   const { releaseDate } = require('tsx/cjs/api').require('../src/app-release.ts', __filename);
   const frenchDate = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long', timeZone:'UTC'}).format(new Date(releaseDate));
   assert.equal(await read("document.querySelector('time').textContent"), frenchDate);
-  assert.ok(await read("document.querySelector('#help-content').textContent.includes('Schéma de bibliothèque5')"));
+  assert.ok(await read("document.querySelector('#help-content').textContent.includes('Schéma de bibliothèque6')"));
   await open(3,'tools');
   const content = await read("document.querySelector('#help-content').textContent");
   for (const [label,pkg] of Object.entries({Electron:'electron',React:'react',TypeScript:'typescript',Vite:'vite','better-sqlite3':'better-sqlite3','Electron Forge':'@electron-forge/cli','Squirrel.WindowsMaker ':'@electron-forge/maker-squirrel'})) {

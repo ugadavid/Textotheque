@@ -114,7 +114,7 @@ export default function NavigationPane(props: NavigationPaneProps) {
   const isNavigationMode = ['navigation', 'folder', 'unfiled'].includes(currentView);
   const folderRows = useMemo(() => buildFolderRows(folders, expandedFolderIds, explorerOrder), [folders, expandedFolderIds, explorerOrder]);
   const treeDocuments = useMemo(
-    () => allDocuments.filter((document) => document.special_role !== 'todo'),
+    () => allDocuments.filter((document) => !document.special_role),
     [allDocuments]
   );
   const documentsByFolder = useMemo(() => {
@@ -322,7 +322,7 @@ export default function NavigationPane(props: NavigationPaneProps) {
         ? menuButton('Restaurer', () => props.onDocumentAction(target.doc, target.view, 'restore'), true)
         : <>
           {menuButton('Renommer', () => props.onDocumentAction(target.doc, target.view, 'rename'), true)}
-          {target.doc.special_role !== 'todo' && menuButton('Mettre à la corbeille', () => props.onDocumentAction(target.doc, target.view, 'trash'))}
+          {!target.doc.special_role && menuButton('Mettre à la corbeille', () => props.onDocumentAction(target.doc, target.view, 'trash'))}
         </>}
     </div>}
   </aside>;

@@ -137,12 +137,18 @@ PRAGMA user_version
 État courant :
 
 ```text
-schema version = 5
+schema version = 6
 ```
 
 Depuis le schéma 4, la recherche documentaire utilise une table FTS5 external-content `documents_fts`. Elle indexe `documents.title`, `documents.content` et `documents.notes` avec le tokenizer CI_AI fixe `unicode61 remove_diacritics 2`. `documents` reste la source de vérité ; trois triggers synchronisent les insertions, les changements textuels réels et les suppressions physiques. La migration 3 → 4 reconstruit une fois l’index existant et vérifie sa cohérence avec la table externe.
 
 Depuis le schéma 5, les recherches enregistrées sont des données propres à la bibliothèque. `saved_searches` conserve les critères scalaires, tandis que `saved_search_folders` et `saved_search_statuses` normalisent les sélections multiples. Les périodes relatives restent des presets recalculés à l'exécution. Aucun SQL, résultat, descendant de dossier développé ou borne UTC calculée n'est persisté.
+
+Le schéma 6 accepte `NULL` pour les textes ordinaires et les rôles permanents `reminder`, `wish`, `ideas`, `todo` et `todo_now`. L’index unique partiel impose au plus une ligne par rôle. Seule la première ouverture demandée crée le texte. Son titre peut changer sans changer son rôle. Aucun texte spécial ne passe à la Corbeille ou au nettoyage des brouillons.
+
+La migration 5 → 6 reconstruit `documents` en transaction pour élargir le CHECK. Elle conserve les identifiants, les données, la séquence AUTOINCREMENT, les index et les déclencheurs. Les rowids et les textes restent inchangés. Le moteur vérifie l’index externe FTS5, la structure et l’intégrité SQLite avant d’inscrire la version 6.
+
+**La STABLE limitée au schéma 5 ne peut pas ouvrir la v6.** Pour une bibliothèque choisie manuellement, l’accord et la sauvegarde vérifiée précèdent la migration. Pour la base par défaut, le moteur migre au démarrage. En conserver une sauvegarde v5 vérifiée avant le premier lancement. Pour revenir à l’ancien exécutable, fermer Textothèque et ouvrir avec celui-ci une copie distincte de la sauvegarde v5. Garder la v6 séparément pour conserver les éditions ultérieures. Ne jamais abaisser `user_version`.
 
 Le numéro de schéma évolue uniquement lorsque la structure ou le contrat persistant exige une migration.
 
@@ -160,6 +166,9 @@ index FTS5 external-content
 
 v5
 recherches enregistrées structurées
+
+v6
+cinq rôles permanents par bibliothèque
 ```
 
 La version de schéma est indépendante de la version de l’application.

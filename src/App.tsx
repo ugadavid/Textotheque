@@ -1,3 +1,5 @@
+import { isSpecialRole, type SpecialDocumentRole } from '../electron/special-roles';
+import SpecialButton, { specialTitle } from './components/SpecialButton';
 import { flushSync } from 'react-dom';
 import type { FileMenuAction } from './types/text-export';
 import {
@@ -29,6 +31,7 @@ import {
   deleteEmptyFolder,
   emptyTrash,
   getDocument,
+  beginSpecial,
   getOrCreateSpecialDocument,
   listDeletedDocuments,
   listFolders,
@@ -341,7 +344,7 @@ export default function App() {
     [folders, selectedFolderId]
   );
   const navigationDocuments = useMemo(
-    () => documents.filter((document) => document.special_role !== 'todo'),
+    () => documents.filter((document) => !document.special_role),
     [documents]
   );
   const currentDocuments = useMemo(() => {
@@ -385,7 +388,17 @@ export default function App() {
     return documentView === 'all' ? 'Tous les textes' : 'Bibliothèque';
   }, [documentView, selectedFolder]);
   const selectedDocumentIsDeleted = Boolean(selectedDocument?.deleted_at);
-  const selectedDocumentIsTodo = selectedDocument?.special_role === 'todo';
+  const preferenceKey = 'textotheque:last-special:v1:' + libraryInfo?.path;
+  const [specialChoice, setSpecialChoice] = useState<{ key: string; role: SpecialDocumentRole }>();
+  const storedSpecial = useMemo(() => {
+    try {
+      const role = localStorage.getItem(preferenceKey);
+      if (isSpecialRole(role)) return role;
+    } catch { window.textotheque.diagnosticEvent('special-memory'); }
+    return 'todo';
+  }, [preferenceKey]);
+  const preferred = specialChoice?.key === preferenceKey ? specialChoice.role : storedSpecial;
+  const lastSpecial = documents.some(row => row.special_role === preferred) ? preferred : 'todo';
   const hasStructuredSearchFilters =
     searchFolderSelection.folderIds.length > 0 ||
     searchFolderSelection.includeUnclassified ||
@@ -693,18 +706,18 @@ export default function App() {
       return trashDocuments;
     }
     if (view === 'unfiled') {
-      return activeDocuments.filter((document) => document.special_role !== 'todo' && document.folder_id === null);
+      return activeDocuments.filter((document) => !document.special_role && document.folder_id === null);
     }
     if (view === 'folder') {
       return targetFolderId === null
         ? []
         : activeDocuments.filter(
-            (document) => document.special_role !== 'todo' && document.folder_id === targetFolderId
+            (document) => !document.special_role && document.folder_id === targetFolderId
           );
     }
     return view === 'all'
       ? activeDocuments
-      : activeDocuments.filter((document) => document.special_role !== 'todo');
+      : activeDocuments.filter((document) => !document.special_role);
   }
 
   function clearAutosaveTimer(): void {
@@ -881,44 +894,21 @@ export default function App() {
     focusEditor();
   }
 
-  async function handleOpenTodo() {
-    if (selectedDocumentIsTodo) {
-      setCatalogVisible(false);
-      hideSearchResults();
-      return;
-    }
-    if (!(await confirmDiscardUnsavedChanges())) {
-      return;
-    }
-
-    setError(null);
-    let todo: TextDocument;
-    try {
-      todo = await getOrCreateSpecialDocument('todo');
-    } catch (todoError: unknown) {
-      showOperationError('open-special-todo', todoError, 'Impossible d’ouvrir le TODO.');
-      return;
-    }
-
-    try {
-      const [nextDocuments, nextDeletedDocuments, nextFolders] = await Promise.all([
-        listDocuments(),
-        listDeletedDocuments(),
-        listFolders(),
-      ]);
-      setDocuments(nextDocuments);
-      setDeletedDocuments(nextDeletedDocuments);
-      setFolders(nextFolders);
-      applyDocument(nextDocuments.find((document) => document.id === todo.id) ?? todo);
-      setDocumentView('all');
-      setSelectedFolderId(null);
-      setCatalogVisible(false);
-      hideSearchResults();
-      focusEditor();
-    } catch (loadError: unknown) {
-      showOperationError('refresh-after-open-special-todo', loadError, 'TODO ouvert, mais actualisation impossible.');
-    }
+  const pendingSpecial = useRef<string | null>(null);
+  function openSpecial(role: SpecialDocumentRole) {
+    if (!libraryInfo || confirmDialog || savedSearchNameDialog || libraryOperationRef.current ||
+        document.querySelector('.help-dialog, .go-to-line')) return;
+    const key = preferenceKey + ':' + role;
+    if (pendingSpecial.current === key) return;
+    pendingSpecial.current = key;
+    const existing = documents.find(doc => doc.special_role === role);
+    void handleSelectDocument(existing?.id ?? null, 'all', null, undefined, role).finally(() => {
+      if (pendingSpecial.current === key) pendingSpecial.current = null;
+    });
   }
+
+  const specialButton = <SpecialButton documents={documents} role={lastSpecial}
+    active={!listVisible && selectedDocument?.special_role === lastSpecial} onOpen={openSpecial} />;
 
   async function handleCreateFolder(parentId: number | null = null) {
     if (!(await confirmDiscardUnsavedChanges())) {
@@ -1002,24 +992,36 @@ export default function App() {
   }
 
   async function handleSelectDocument(
-    id: number,
+    id: number | null,
     nextView?: DocumentView,
     nextFolderId?: number | null,
-    command?: Extract<FileMenuAction, { action: 'open-document' }>
+    command?: Extract<FileMenuAction, { action: 'open-document' }>,
+    requestedRole?: SpecialDocumentRole
   ): Promise<boolean> {
     const path = libraryInfo?.path;
     const context = editorContextRef.current;
     const request = ++selectionRequest.current;
     const valid = () => context === editorContextRef.current && path === activeLibraryPathRef.current &&
       request === selectionRequest.current && !libraryOperationRef.current;
-    const current = id === selectedDocument?.id;
+    const current = id !== null && id === selectedDocument?.id;
+    const role = requestedRole ?? documents.find(row => row.id === id)?.special_role ?? null;
+    let operation = command?.operation;
     const finish = (result: 'visible' | 'failed' | 'cancelled') => {
-      if (command) window.textotheque.finishFileOpen(command.operation, result);
+      if (operation) window.textotheque.finishFileOpen(operation, result);
       return result === 'visible';
     };
     if (!path || (command && command.libraryPath !== path)) {
       setError('Cette entrée ne correspond plus à la bibliothèque active.');
       return finish('failed');
+    }
+    if (role && !command) {
+      try {
+        operation = await beginSpecial(role, path, id);
+      } catch {
+        if (valid()) setError('Impossible de vérifier le document spécial.');
+        return false;
+      }
+      if (!valid()) return finish('failed');
     }
     if (!current && !(await confirmDiscardUnsavedChanges())) return finish('cancelled');
     if (!valid()) return finish('failed');
@@ -1027,7 +1029,12 @@ export default function App() {
     const draft = latestDraftRef.current;
     let target: TextDocument | null;
     try {
-      if (current) {
+      if (role && !command && operation) {
+        const result = await getOrCreateSpecialDocument(role, path, operation, current);
+        target = current ? selectedDocument : result;
+      } else if (id === null) {
+        return finish('failed');
+      } else if (current) {
         // Validate the menu entry without fetching or replacing the live draft.
         if (command) await selectDocument(id, path, command.operation, true);
         target = selectedDocument;
@@ -1035,7 +1042,7 @@ export default function App() {
         target = nextView === 'trash' ? await getDocument(id) : await selectDocument(id, path, command?.operation);
       }
       if (!valid()) return finish('failed');
-      if (!target || target.id !== id || Boolean(target.deleted_at) !== (nextView === 'trash')) {
+      if (!target || (id !== null && target.id !== id) || (target.special_role ?? null) !== role || Boolean(target.deleted_at) !== (nextView === 'trash')) {
         throw new Error('Ce document n’est plus disponible.');
       }
       if (!current && draft && latestDraftRef.current && !sameDocumentInput(draft.input, latestDraftRef.current.input)) {
@@ -1052,9 +1059,10 @@ export default function App() {
 
     const opened = target;
     const show = () => {
-      if (command) {
-        setDocumentView(opened.special_role === 'todo' ? 'all' : opened.folder_id === null ? 'unfiled' : 'folder');
-        setSelectedFolderId(opened.special_role === 'todo' ? null : opened.folder_id);
+      if (role) setSpecialChoice({ key: preferenceKey, role });
+      if (command || role) {
+        setDocumentView(role ? 'all' : opened.folder_id === null ? 'unfiled' : 'folder');
+        setSelectedFolderId(role ? null : opened.folder_id);
       } else if (nextView) {
         setDocumentView(nextView);
         setSelectedFolderId(nextFolderId ?? null);
@@ -1064,25 +1072,39 @@ export default function App() {
       hideSearchResults();
       if (!current) {
         applyDocument(opened);
-        if (!opened.deleted_at) setDocuments(rows => rows.map(row => row.id === id ? opened : row));
+        if (!opened.deleted_at) setDocuments(rows => id === null ? [opened, ...rows] :
+          rows.map(row => row.id === id ? opened : row));
       }
     };
-    if (!command) {
+    if (!operation) {
       show();
       if (!current) focusEditor();
       return true;
     }
 
-    // A native command is complete only once React has mounted the requested editor.
+    // Check the mounted editor and split button before committing the preference.
     flushSync(show);
     const editor = document.querySelector<HTMLTextAreaElement>('.content-editor');
     const active = latestDraftRef.current;
-    if (!editor?.getClientRects().length || getComputedStyle(editor).visibility !== 'visible' || editor.readOnly || editor.dataset.documentId !== String(id) ||
-        active?.documentId !== id || active.libraryPath !== path || editor.value !== active.input.content.replace(/\r\n?/g, '\n')) {
+    const button = document.querySelector<HTMLButtonElement>('.todo-toolbar-button');
+    const expected = current ? active?.input.content : opened.content;
+    editor?.focus({ preventScroll: true });
+    if (!editor?.getClientRects().length || getComputedStyle(editor).visibility !== 'visible' ||
+        editor.readOnly || document.activeElement !== editor || editor.dataset.documentId !== String(opened.id) ||
+        active?.documentId !== opened.id || active.libraryPath !== path ||
+        editor.value !== expected?.replace(/\r\n?/g, '\n') ||
+        (role && (!button?.getClientRects().length || getComputedStyle(button).visibility !== 'visible' || button.dataset.role !== role ||
+          button.getAttribute('aria-pressed') !== 'true' || button.textContent !== specialTitle([opened], role)))) {
+      if (role) setSpecialChoice(specialChoice);
       setError('L’affichage du document n’a pas pu être confirmé.');
       return finish('failed');
     }
-    editor.focus({ preventScroll: true });
+    if (role) {
+      try {
+        localStorage.setItem(preferenceKey, role);
+        if (localStorage.getItem(preferenceKey) !== role) throw new Error();
+      } catch { window.textotheque.diagnosticEvent('special-memory'); }
+    }
     return finish('visible');
   }
 
@@ -1418,7 +1440,7 @@ export default function App() {
     }
     switch (menuAction.action) {
       case 'open-todo':
-        void handleOpenTodo();
+        openSpecial('todo');
         break;
       case 'export-text': {
         const snapshot = latestTextExportRef.current;
@@ -1450,7 +1472,7 @@ export default function App() {
   const explorerDocument = !listVisible && !branchSelected ? selectedDocument : null;
   function currentEditTarget(): EditTarget {
     if (explorerDocument?.deleted_at) return 'deleted';
-    if (explorerDocument?.special_role === 'todo') return 'todo';
+    if (explorerDocument?.special_role) return 'special';
     if (explorerDocument) return 'document';
     if (!listVisible && branchSelected && documentView === 'folder' && selectedFolder) return 'folder';
     return 'none';
@@ -1466,7 +1488,7 @@ export default function App() {
         setEditingFolderId(selectedFolder.id);
       }
       if (action === 'delete-folder') void handleDeleteFolder(selectedFolder);
-    } else if (editTarget === 'document' || editTarget === 'todo') {
+    } else if (editTarget === 'document' || editTarget === 'special') {
       if (action === 'rename') focusTitle();
       if (action === 'trash' && editTarget === 'document') void handleTrashCurrentDocument();
     } else if (editTarget === 'deleted' && action === 'restore') {
@@ -1480,8 +1502,8 @@ export default function App() {
     if (!target || target.deleted_at) {
       return;
     }
-    if (target.special_role === 'todo') {
-      setError('Le TODO est un document permanent et ne peut pas être placé dans la corbeille.');
+    if (target.special_role) {
+      setError('Ce texte est un document permanent et ne peut pas être placé dans la corbeille.');
       return;
     }
 
@@ -2090,7 +2112,7 @@ export default function App() {
           searchQuery={searchQuery}
           navigationVisible={paneLayout.leftVisible}
           metadataVisible={paneLayout.rightVisible}
-          isTodo={selectedDocumentIsTodo}
+          specialButton={specialButton}
           searching={searchResultsVisible}
           onAdvancedSearch={searchResultsVisible ? leaveAdvancedSearch : showAdvancedSearch}
           folders={folders}
@@ -2126,7 +2148,6 @@ export default function App() {
           onClearSearch={clearSearchAndReturnToNavigation}
           onToggleNavigation={toggleNavigationPane}
           onToggleMetadata={toggleMetadataPane}
-          onOpenTodo={handleOpenTodo}
           onSaveSearchAs={showSaveSavedSearchDialog}
           onUpdateSavedSearch={() => { void handleUpdateSavedSearch(); }}
           onRenameSavedSearch={showRenameSavedSearchDialog}
@@ -2147,7 +2168,7 @@ export default function App() {
           error={error}
           notice={libraryNotice}
           isDeleted={selectedDocumentIsDeleted}
-          isTodo={selectedDocumentIsTodo}
+          specialButton={specialButton}
           advancedSearchActive={hasActiveSearchCriteria}
           searchQuery={searchQuery}
           onTitleChange={(value) => {
@@ -2162,7 +2183,6 @@ export default function App() {
           metadataVisible={paneLayout.rightVisible}
           onToggleNavigation={toggleNavigationPane}
           onToggleMetadata={toggleMetadataPane}
-          onOpenTodo={handleOpenTodo}
           onOpenAdvancedSearch={showAdvancedSearch}
           globalSearchRef={globalSearchRef}
           onSearchChange={handleSearchChange}

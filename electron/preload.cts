@@ -126,8 +126,10 @@ const api = {
   renameFolder: (id: number, name: string): Promise<Folder> => ipcRenderer.invoke('folders:rename', id, name),
   createDocument: (folderId: number | null = null): Promise<TextDocument> =>
     ipcRenderer.invoke('documents:create', folderId),
-  getOrCreateSpecialDocument: (role: SpecialDocumentRole): Promise<TextDocument> =>
-    ipcRenderer.invoke('documents:get-or-create-special', role),
+  beginSpecial: (role: SpecialDocumentRole, library: string, id: number | null): Promise<string> =>
+    ipcRenderer.invoke('special:begin', role, library, id),
+  getOrCreateSpecialDocument: (role: SpecialDocumentRole, library: string, operation: string, current: boolean): Promise<TextDocument | null> =>
+    ipcRenderer.invoke('documents:get-or-create-special', role, library, operation, current),
   getDocument: (id: number): Promise<TextDocument | null> => ipcRenderer.invoke('documents:get', id),
   updateDocument: (id: number, input: DocumentInput, expectedLibraryPath?: string): Promise<TextDocument> =>
     ipcRenderer.invoke('documents:update', id, input, expectedLibraryPath),

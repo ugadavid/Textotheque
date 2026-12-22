@@ -1,3 +1,4 @@
+import { isSpecialRole } from './special-roles.js';
 import { documentMenus, type Origin } from './file-menu.js';
 import { randomUUID } from 'node:crypto';
 import { DiagnosticLog, failureCode } from './diagnostic.js';
@@ -118,7 +119,7 @@ function registerIpcHandler<Args extends unknown[], Result>(
       return await handler(event, ...(args as Args));
     } catch (error) {
       const code = failureCode(error);
-      if (channel !== 'documents:update' && !(channel === 'documents:mark-opened' && args[2]) && !channel.startsWith('diagnostic:')) {
+      if (channel !== 'documents:update' && !(['documents:mark-opened', 'documents:get-or-create-special'].includes(channel) && args[2]) && !channel.startsWith('diagnostic:')) {
         log.record('IPC', channel, 'exécution', code);
       }
       console.error(`[IPC ${channel}]`, code);
@@ -129,9 +130,9 @@ function registerIpcHandler<Args extends unknown[], Result>(
   });
 }
 
-// Only a native click can start an opening. Keep the database instance as well as
+// Bind each opening to the live database instance as well as
 // the path so even switching away and back invalidates a detached menu item.
-type Opening = { db: TextothequeDatabase; id: number; origin: Origin; start: number; checked: boolean };
+type Opening = { db: TextothequeDatabase; id: number | null; role?: SpecialDocumentRole; origin: Origin | 'special:open'; start: number; checked: boolean };
 const openings = new Map<string, Opening>();
 
 function refreshFileMenu() {
@@ -154,7 +155,7 @@ function requestOpen(db: TextothequeDatabase, origin: Origin, id: number) {
     if (!db.isFileMenuTarget(id, origin === 'file:favorite')) throw Object.assign(new Error(), { code: 'UNAVAILABLE' });
     const libraryPath = db.getLibraryInfo().path;
     if (openings.size >= 32) openings.delete(openings.keys().next().value!);
-    openings.set(operation, { db, id, origin, start, checked: false });
+    openings.set(operation, { db, id, role: db.activeDocumentRole(id) ?? undefined, origin, start, checked: false });
     sendFileMenuAction({ action: 'open-document', id, libraryPath, operation });
   } catch (error) {
     openings.delete(operation);
@@ -165,6 +166,16 @@ function requestOpen(db: TextothequeDatabase, origin: Origin, id: number) {
 }
 
 function registerIpcHandlers(): void {
+  registerIpcHandler('special:begin', (_event, role: SpecialDocumentRole, library: string, id: number | null) => {
+    const db = getDatabase();
+    if (!isSpecialRole(role) || !library || !db.isCurrentLibraryPath(library) ||
+        (id !== null && !Number.isSafeInteger(id))) throw new Error('Cible spéciale invalide.');
+    const operation = randomUUID();
+    if (openings.size >= 32) openings.delete(openings.keys().next().value!);
+    openings.set(operation, { db, role, id, origin: 'special:open', start: Date.now(), checked: false });
+    log.record('IPC', 'special:open', 'demande', 'PENDING', operation);
+    return operation;
+  });
   ipcMain.on('file:open-result', (_event, operation: string, result: unknown) => {
     const attempt = openings.get(operation);
     if (!attempt || (result !== 'visible' && result !== 'cancelled' && result !== 'failed')) return;
@@ -190,6 +201,7 @@ function registerIpcHandlers(): void {
   });
   ipcMain.on('diagnostic:renderer', (_event, action: unknown) => {
     if (action === 'cancel-report') log.record('Interface', 'signalement', 'annulation', 'CANCELLED');
+    else if (action === 'special-memory') log.record('Interface', 'special:memory', 'traitement', 'MEMORY_FAILED');
     else if (action === 'save-response' || action === 'preferences' || action === 'interface') {
       log.record('Interface', action, 'traitement', 'UNKNOWN');
     }
@@ -371,9 +383,31 @@ function registerIpcHandlers(): void {
   });
   registerIpcHandler('folders:rename', (_event, id: number, name: string) => afterChange(getDatabase().renameFolder(id, name)));
   registerIpcHandler('documents:create', (_event, folderId: number | null) => afterChange(getDatabase().createDocument(folderId)));
-  registerIpcHandler('documents:get-or-create-special', (_event, role: SpecialDocumentRole) =>
-    afterChange(getDatabase().getOrCreateSpecialDocument(role))
-  );
+  registerIpcHandler('documents:get-or-create-special', (
+    _event, role: SpecialDocumentRole, library: string, operation: string, current: boolean
+  ) => {
+    const attempt = openings.get(operation);
+    try {
+      const db = getDatabase();
+      if (!attempt || attempt.origin !== 'special:open' || attempt.checked || !isSpecialRole(role) || attempt.role !== role ||
+          db !== attempt.db || !library || !db.isCurrentLibraryPath(library)) {
+        throw Object.assign(new Error(), { code: 'WRONG_LIBRARY' });
+      }
+      if (current && (attempt.id === null || db.specialDocumentId(role) !== attempt.id)) {
+        throw Object.assign(new Error(), { code: 'UNAVAILABLE' });
+      }
+      const target = current ? null : db.getOrCreateSpecialDocument(role, attempt.id);
+      attempt.checked = true;
+      log.record('SQLite', attempt.origin, 'cible', 'PENDING', operation, attempt.start);
+      return target ? afterChange(target) : null;
+    } catch (error) {
+      if (attempt) {
+        openings.delete(operation);
+        log.record('SQLite', attempt.origin, 'cible', failureCode(error), operation, attempt.start);
+      }
+      throw error;
+    }
+  });
   registerIpcHandler('documents:get', (_event, id: number) => getDatabase().getDocument(id));
   registerIpcHandler('documents:update', (_event, id: number, input: DocumentInput, expectedLibraryPath?: string) => {
     const operation = randomUUID();
@@ -406,10 +440,12 @@ function registerIpcHandlers(): void {
           (operation && (!attempt || attempt.db !== db || attempt.id !== id || attempt.checked))) {
         throw Object.assign(new Error(), { code: 'WRONG_LIBRARY' });
       }
-      if (attempt && !db.isFileMenuTarget(id, attempt.origin === 'file:favorite')) {
+      if (attempt?.origin === 'special:open') throw new Error('Commande invalide.');
+      if (attempt && (db.activeDocumentRole(id) !== (attempt.role ?? null) ||
+          !db.isFileMenuTarget(id, attempt.origin === 'file:favorite'))) {
         throw Object.assign(new Error(), { code: 'UNAVAILABLE' });
       }
-      const target = current && attempt ? null : db.markOpened(id);
+      const target = current && attempt ? null : db.markOpened(id, attempt ? attempt.role ?? null : undefined);
       if (attempt) {
         attempt.checked = true;
         log.record('SQLite', attempt.origin, 'cible', 'PENDING', operation, attempt.start);
@@ -460,7 +496,7 @@ function knownLibraryLabels(libraries: KnownLibrary[]): Map<string, string> {
 }
 
 const editEntries: { action: EditAction; label: string; targets: EditTarget[] }[] = [
-  { action: 'rename', label: 'Renommer', targets: ['folder', 'document', 'todo'] },
+  { action: 'rename', label: 'Renommer', targets: ['folder', 'document', 'special'] },
   { action: 'trash', label: 'Mettre à la corbeille', targets: ['document'] },
   { action: 'delete-folder', label: 'Supprimer le dossier', targets: ['folder'] },
   { action: 'restore', label: 'Restaurer', targets: ['deleted'] },
@@ -666,7 +702,8 @@ async function runPackagedSmokeCheck(): Promise<void> {
     await waitFor(() => document.querySelector('.title-dirty-marker'), 'etat dirty autosave');
     await waitFor(() => !document.querySelector('.title-dirty-marker'), 'autosave persiste', 10000);
     const persisted = await window.textotheque.getDocument(created.id);
-    const todo = await window.textotheque.getOrCreateSpecialDocument('todo');
+    const operation = await window.textotheque.beginSpecial('todo', library.path, null);
+    const todo = await window.textotheque.getOrCreateSpecialDocument('todo', library.path, operation, false);
     const criteria = {
       query: 'motpackaged', fields: ['title', 'content', 'notes'], matchMode: 'all',
       folderSelection: { folderIds: [], includeUnclassified: false }, statuses: [], favoriteOnly: false,

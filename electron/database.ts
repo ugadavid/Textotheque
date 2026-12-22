@@ -1,10 +1,11 @@
+import { isSpecialRole, specialTitles, type SpecialDocumentRole } from './special-roles.js';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
 export type ContentFormat = 'plain' | 'markdown' | 'rich';
 export type DocumentStatus = 'draft' | 'active' | 'to_review' | 'final' | 'archived';
-export type SpecialDocumentRole = 'todo';
+export type { SpecialDocumentRole };
 export type CatalogSortField =
   | 'title'
   | 'folder'
@@ -115,7 +116,7 @@ export interface DocumentInput {
   folder_id: number | null;
 }
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 export const TEXTOTHEQUE_APPLICATION_ID = 0x5445584f;
 export const MAX_AUTOMATIC_DOCUMENTS_PER_DAY = 99;
 export const SEARCH_SNIPPET_START = '\uE000';
@@ -531,8 +532,8 @@ CREATE TABLE IF NOT EXISTS saved_search_statuses (
 );
 `;
 
-const currentSchema = `
-CREATE TABLE IF NOT EXISTS documents (
+const roleDomainV6 = "'reminder', 'wish', 'ideas', 'todo', 'todo_now'";
+const documentsSchema = `CREATE TABLE IF NOT EXISTS documents (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL DEFAULT '',
@@ -540,13 +541,16 @@ CREATE TABLE IF NOT EXISTS documents (
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'to_review', 'final', 'archived')),
   favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
   folder_id INTEGER,
-  special_role TEXT CHECK (special_role IS NULL OR special_role IN ('todo')),
+  special_role TEXT CHECK (special_role IS NULL OR special_role IN (${roleDomainV6})),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   last_opened_at TEXT,
   deleted_at TEXT,
   notes TEXT NOT NULL DEFAULT ''
-);
+);`;
+
+const currentSchema = `
+${documentsSchema}
 
 CREATE TABLE IF NOT EXISTS folders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -635,6 +639,19 @@ function hasOnlyHistoricalTables(db: Database.Database, expectedTables: string[]
   );
 }
 
+function roleSchemaVersion(db: Database.Database): 5 | 6 | null {
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='documents'").pluck().get() as string;
+  const index = db.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_documents_special_role_unique'").pluck().get() as string | undefined;
+  if (index?.replace(/\s+/g, '').toLowerCase() !==
+      'createuniqueindexidx_documents_special_role_uniqueondocuments(special_role)wherespecial_roleisnotnull') return null;
+  const compact = sql.replace(/\s+/g, '').toLowerCase();
+  const check = (roles: string) => compact.includes(
+    `check(special_roleisnullorspecial_rolein(${roles.replaceAll(' ', '')}))`
+  );
+  if (check(roleDomainV6)) return 6;
+  return check("'todo'") ? 5 : null;
+}
+
 function inferKnownTextothequeSchemaVersion(db: Database.Database): number | null {
   const documentColumnsV0 = legacyDocumentColumns;
   const documentColumnsV1 = [...legacyDocumentColumns, 'deleted_at'];
@@ -664,7 +681,7 @@ function inferKnownTextothequeSchemaVersion(db: Database.Database): number | nul
     triggerExists(db, 'documents_fts_after_delete') &&
     triggerExists(db, 'documents_fts_after_text_update')
   ) {
-    return 5;
+    return roleSchemaVersion(db);
   }
 
   if (
@@ -684,7 +701,7 @@ function inferKnownTextothequeSchemaVersion(db: Database.Database): number | nul
     triggerExists(db, 'documents_fts_after_delete') &&
     triggerExists(db, 'documents_fts_after_text_update')
   ) {
-    return 4;
+    return roleSchemaVersion(db) === 5 ? 4 : null;
   }
 
   if (
@@ -693,7 +710,7 @@ function inferKnownTextothequeSchemaVersion(db: Database.Database): number | nul
     hasExactColumns(db, 'folders', currentFolderColumns) &&
     indexExists(db, 'idx_documents_special_role_unique')
   ) {
-    return 3;
+    return roleSchemaVersion(db) === 5 ? 3 : null;
   }
 
   if (
@@ -955,6 +972,31 @@ const schemaMigrations: SchemaMigration[] = [
       db.exec(savedSearchSchema);
     },
   },
+  {
+    version: 6,
+    name: 'extend permanent document roles',
+    migrate: (db) => {
+      if (roleSchemaVersion(db) === 6) return;
+      // Column order differs between fresh v5 and libraries upgraded from v2.
+      const columns = [...legacyDocumentColumns, 'deleted_at', 'folder_id', 'special_role'].join(', ');
+      const sequence = db.prepare("SELECT CAST(seq AS TEXT) FROM sqlite_sequence WHERE name='documents'").pluck().get();
+      const objects = db.prepare(`SELECT sql FROM sqlite_master WHERE tbl_name='documents'
+        AND type IN ('index','trigger') AND sql IS NOT NULL ORDER BY rowid`).pluck().all() as string[];
+      db.exec(documentsSchema.replace('IF NOT EXISTS documents', 'documents_v6'));
+      db.exec(`INSERT INTO documents_v6 (${columns}) SELECT ${columns} FROM documents;
+        DROP TABLE documents;
+        ALTER TABLE documents_v6 RENAME TO documents;`);
+      if (sequence !== undefined) {
+        db.prepare("UPDATE sqlite_sequence SET seq=max(seq, CAST(? AS INTEGER)) WHERE name='documents'").run(sequence);
+      }
+      // FTS is external-content. Its rowids and text are unchanged, so do not feed it twice.
+      for (const sql of objects) db.prepare(sql).run();
+      db.prepare("INSERT INTO documents_fts(documents_fts, rank) VALUES ('integrity-check', 1)").run();
+      if (inferKnownTextothequeSchemaVersion(db) !== 6 || db.pragma('integrity_check', { simple: true }) !== 'ok') {
+        throw new Error('Migration des documents spéciaux non validée.');
+      }
+    },
+  },
 ];
 
 export class TextothequeDatabase {
@@ -1013,11 +1055,11 @@ export class TextothequeDatabase {
     if (!databaseAlreadyExisted) {
       const createLatestSchema = this.db.transaction(() => {
         this.db.exec(currentSchema);
+        this.validateCurrentSchema();
         this.setSchemaVersion(CURRENT_SCHEMA_VERSION);
         this.setApplicationId(TEXTOTHEQUE_APPLICATION_ID);
       });
       createLatestSchema();
-      this.validateCurrentSchema();
       return;
     }
 
@@ -1066,7 +1108,7 @@ export class TextothequeDatabase {
         tableExists(this.db, 'saved_search_folders') &&
         tableExists(this.db, 'saved_search_statuses')
       ) {
-        return 5;
+        return roleSchemaVersion(this.db) ?? 0;
       }
       return 4;
     }
@@ -1151,6 +1193,9 @@ export class TextothequeDatabase {
 
   private validateCurrentSchema(): void {
     const missingStructures: string[] = [];
+    if (roleSchemaVersion(this.db) !== 6) {
+      missingStructures.push('documents.special_role v6');
+    }
     if (!columnExists(this.db, 'documents', 'deleted_at')) {
       missingStructures.push('documents.deleted_at');
     }
@@ -1586,22 +1631,32 @@ export class TextothequeDatabase {
     return create();
   }
 
-  getOrCreateSpecialDocument(role: SpecialDocumentRole): TextDocument {
-    if (role !== 'todo') {
-      throw new Error(`Role de document special inconnu: ${String(role)}.`);
+  activeDocumentRole(id: number): SpecialDocumentRole | null | undefined {
+    return this.db.prepare('SELECT special_role FROM documents WHERE id=? AND deleted_at IS NULL')
+      .pluck().get(id) as SpecialDocumentRole | null | undefined;
+  }
+
+  specialDocumentId(role: SpecialDocumentRole): number | undefined {
+    if (!isSpecialRole(role)) throw new Error('Rôle de document spécial inconnu.');
+    return this.db.prepare('SELECT id FROM documents WHERE special_role = ? AND deleted_at IS NULL')
+      .pluck().get(role) as number | undefined;
+  }
+
+  getOrCreateSpecialDocument(role: SpecialDocumentRole, expectedId?: number | null): TextDocument {
+    if (!isSpecialRole(role)) {
+      throw new Error('Rôle de document spécial inconnu.');
     }
 
     const getOrCreate = this.db.transaction(() => {
       const existing = this.db
         .prepare(`SELECT id FROM documents WHERE special_role = ?`)
         .get(role) as { id: number } | undefined;
+      if (expectedId !== undefined && (existing?.id ?? null) !== expectedId) {
+        throw Object.assign(new Error('Cible spéciale différente.'), { code: 'UNAVAILABLE' });
+      }
       if (existing) {
-        this.db.prepare(`UPDATE documents SET last_opened_at = @now WHERE id = @id`).run({
-          id: existing.id,
-          now: nowIso(),
-        });
-        const document = this.getDocument(existing.id);
-        if (!document) throw new Error('Le document special est introuvable.');
+        const document = this.markOpened(existing.id, role);
+        if (document.special_role !== role) throw new Error('Rôle inattendu.');
         return document;
       }
 
@@ -1611,15 +1666,16 @@ export class TextothequeDatabase {
           `INSERT INTO documents
              (title, content, content_format, status, favorite, folder_id, special_role, created_at, updated_at, last_opened_at, notes)
            VALUES
-             ('TODO', '', 'plain', 'active', 0, NULL, @role, @now, @now, @now, '')`
+             (@title, '', 'plain', 'active', 0, NULL, @role, @now, @now, @now, '')`
         )
-        .run({ role, now });
+        .run({ role, now, title: specialTitles[role] });
       const document = this.getDocument(Number(result.lastInsertRowid));
-      if (!document) throw new Error('Le document TODO cree est introuvable.');
+      if (result.changes !== 1 || !document || document.id !== Number(result.lastInsertRowid) || document.special_role !== role || document.deleted_at !== null ||
+          document.last_opened_at !== now) throw new Error('Création du document spécial non confirmée.');
       return document;
     });
 
-    return getOrCreate();
+    return getOrCreate.immediate();
   }
 
   updateDocument(id: number, input: DocumentInput, progress?: (step: string) => void): TextDocument {
@@ -1757,7 +1813,7 @@ export class TextothequeDatabase {
     };
   }
 
-  markOpened(id: number): TextDocument {
+  markOpened(id: number, expectedRole?: SpecialDocumentRole | null): TextDocument {
     return this.db.transaction(() => {
       const now = nowIso();
       const write = this.db.prepare(`UPDATE documents SET last_opened_at = @now
@@ -1766,7 +1822,7 @@ export class TextothequeDatabase {
       if (!document || document.deleted_at !== null) {
         throw Object.assign(new Error('Document indisponible.'), { code: 'UNAVAILABLE' });
       }
-      if (write.changes !== 1 || document.last_opened_at !== now) {
+      if ((expectedRole !== undefined && document.special_role !== expectedRole) || write.changes !== 1 || document.last_opened_at !== now) {
         throw Object.assign(new Error('Ouverture non confirmée.'), { code: 'OPEN_FAILED' });
       }
       return document;

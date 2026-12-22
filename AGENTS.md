@@ -209,7 +209,7 @@ PRAGMA user_version
 Le schéma courant est actuellement :
 
 ```text
-CURRENT_SCHEMA_VERSION = 5
+CURRENT_SCHEMA_VERSION = 6
 ```
 
 La version de schéma est indépendante de la version applicative.
@@ -628,26 +628,20 @@ documents.special_role IS NOT NULL
 → jamais nettoyé comme brouillon vide
 ```
 
-### TODO permanent par bibliothèque
+### Documents permanents par bibliothèque
 
-Le TODO est un document ordinaire de la table `documents`, identifié par :
-
-```text
-special_role = 'todo'
-```
-
-Le domaine persistant actuel est fermé à `NULL | 'todo'`. Un index unique partiel garantit au plus un document spécial par rôle et par bibliothèque.
+Le schéma 6 autorise `documents.special_role` à NULL pour un texte ordinaire ou à l’un des cinq rôles `reminder`, `wish`, `ideas`, `todo`, `todo_now`. L’index unique partiel garantit au plus un document par rôle et par bibliothèque. Le TODO historique reste identifié par `todo`, même renommé.
 
 Règles à préserver :
 
 - création paresseuse et atomique au premier accès ;
-- titre initial `TODO`, ensuite modifiable librement ;
+- titre initial selon le rôle, ensuite modifiable librement ;
 - `content_format = 'plain'` et autosave documentaire commun ;
 - absence de l’arborescence normale uniquement ;
 - présence dans la recherche, « Tous les textes », les compteurs généraux et les backups ;
 - refus de la mise à la corbeille dans le renderer et dans la couche DB ;
 - aucune identification du rôle par le titre ;
-- aucune donnée TODO externe, aucun éditeur ou format parallèle.
+- aucune donnée documentaire externe, aucun éditeur ou format parallèle.
 
 ---
 
@@ -931,7 +925,7 @@ npm.cmd run test:saved-searches
 `test:special-todo`
 
 - migration de schéma 2 vers le schéma courant ;
-- création paresseuse et unicité du TODO ;
+- migration 5 → 6, création paresseuse et unicité des cinq rôles ;
 - permanence, nettoyage des brouillons et indépendance des bibliothèques ;
 - conservation par backup.
 
@@ -1098,6 +1092,7 @@ Clés actuelles importantes :
 textotheque:expanded-folders:v2
 textotheque:pane-layout:v2
 textotheque:editor-positions:v1:<chemin de la bibliothèque>
+textotheque:last-special:v1:<chemin de la bibliothèque> (rôle uniquement)
 textotheque:theme:v1 (light ou dark, global au profil)
 textotheque:explorer-order:v1 (manual ou alphabetical, global au profil)
 ```
@@ -1140,7 +1135,7 @@ Fonctionnalités présentes notamment :
 - création d’une bibliothèque ;
 - registre durable des bibliothèques connues ;
 - réouverture de la dernière bibliothèque compatible.
-- TODO permanent propre à chaque bibliothèque.
+- cinq documents permanents propres à chaque bibliothèque.
 
 Fonctionnalités volontairement absentes ou reportées :
 
@@ -1199,7 +1194,7 @@ Le panneau gauche représente prioritairement la structure documentaire de la bi
 Autres invariants :
 
 - document en corbeille en lecture seule ;
-- TODO permanent jamais placé dans la corbeille ;
+- documents permanents jamais placés dans la corbeille ;
 - changement de document protégé si dirty ;
 - changement de bibliothèque protégé si dirty ;
 - backup bibliothèque refusé si document dirty ;
