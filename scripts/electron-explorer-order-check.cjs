@@ -72,7 +72,7 @@ async function check(win, phase, first, second) {
   await until(() => read("Boolean(document.querySelector('.library-name')?.textContent)"), 'Chargement');
   await click('.navigation-home');
   await until(async () => (await names()).length > 0, 'Racines');
-  await click('.expand-all-folders');
+  if (await read("document.querySelector('.folder-toggle-all').title==='Tout déplier'")) await click('.folder-toggle-all');
   const submenu = Menu.getApplicationMenu().items.find(i => i.label === 'Affichage').submenu
     .items.find(i => i.label === 'Ordre de l’explorateur').submenu;
   assert.deepEqual(submenu.items.map(i => [i.label, i.type]), [['Manuel', 'radio'], ['Alphabétique', 'radio']]);
@@ -116,10 +116,10 @@ async function check(win, phase, first, second) {
     assert.deepEqual(await docs(unfiled), sortedDocs);
     await capture('alphabetique');
     assert.equal(await read("document.querySelector('.tree-document-button.selected .tree-document-title').textContent"), 'Carnet 10');
-    await click('.collapse-all-folders');
+    await click('.folder-toggle-all');
     await choose('manual');
     assert.deepEqual(await names(), ['Zéphyr', 'Églantine', 'abricot']);
-    await click('.expand-all-folders');
+    await click('.folder-toggle-all');
     assert.deepEqual(await names(), manual);
     assert.deepEqual(await docs(rootDocs), initialDocs);
     assert.deepEqual(await docs(unfiled), initialDocs);
@@ -152,7 +152,7 @@ async function check(win, phase, first, second) {
   async function openMenu(name) {
     await mouse(folderButton(name), 'right');
     await until(() => exists(menuItem), 'Menu contextuel');
-    assert.equal(await read('document.activeElement.textContent'), 'Renommer');
+    assert.equal(await read('document.activeElement.textContent'), 'Nouveau dossier');
     assert.equal(await exists(field), false);
   }
   const positions = () => read('window.textotheque.listFolders().then(rows => rows.map(f => [f.id, f.parent_id, f.position]))');
@@ -180,7 +180,7 @@ async function check(win, phase, first, second) {
   })()`);
   await until(() => exists('.title-dirty-marker'), 'Brouillon modifié');
   await openMenu('Églantine');
-  await mouse("document.querySelector('.folder-context-menu button')");
+  await mouse("[...document.querySelectorAll('.folder-context-menu button')].find(b=>b.textContent==='Renommer')");
   await until(() => exists(field), 'Éditeur inline par menu');
   await input(field, 'Branche');
   keyPress('Return');
@@ -221,6 +221,7 @@ async function check(win, phase, first, second) {
   await until(async () => (await docs(rootDocs)).at(-1) === 'Zinnia', 'Titre renommé');
   await openMenu('Zéphyr');
   await capture('alphabetique-sombre', '050');
+  keyPress('Down'); keyPress('Down');
   keyPress('Return');
   await until(() => exists(field), 'Commande clavier en sombre');
   await input('.folder-name-input', 'Brume');
@@ -261,7 +262,7 @@ async function check(win, phase, first, second) {
   const otherTitle = await read(otherDoc + ".querySelector('.tree-document-title').textContent");
   await mouse(otherDoc, 'right');
   await until(() => exists(menuItem), 'Menu document');
-  assert.deepEqual(await menuLabels(), ['Renommer', 'Mettre à la corbeille']);
+  assert.deepEqual(await menuLabels(), ['Nouveau dossier', 'Nouveau dossier racine', 'Renommer', 'Mettre à la corbeille']);
   await menuAction('Renommer');
   await until(titleSelected, 'Titre sélectionné par menu contextuel');
   assert.equal(await read("document.querySelector('.title-input').value"), otherTitle);
@@ -286,7 +287,9 @@ async function check(win, phase, first, second) {
   await editState([]);
   await click('.navigation-home');
   await until(() => exists('.folder-section-header'), 'Navigation');
-  await click('[title="Nouveau dossier racine"]');
+  await mouse("document.querySelector('.folder-section-header > span')",'right');
+  await until(() => exists(menuItem), 'Menu racine');
+  await menuAction('Nouveau dossier racine');
   await editState(['rename', 'delete-folder']);
   await click('[title="Nouveau document - Ctrl+N"]');
   await editState(['rename', 'trash']);
@@ -305,7 +308,7 @@ async function check(win, phase, first, second) {
   await read(folderButton('Nouveau dossier') + '.click()');
   await editState(['rename', 'delete-folder']);
   await openMenu('Nouveau dossier');
-  assert.deepEqual(await menuLabels(), ['Renommer', 'Supprimer']);
+  assert.deepEqual(await menuLabels(), ['Nouveau dossier', 'Nouveau dossier racine', 'Renommer', 'Supprimer']);
   await menuAction('Supprimer');
   await until(() => exists('.confirm-dialog .secondary-button'), 'Confirmation dossier');
   await click('.confirm-dialog .secondary-button');

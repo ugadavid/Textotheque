@@ -22,7 +22,7 @@ declare global {
       diagnosticView: (cutoff?: number) => Promise<import('./diagnostic').DiagnosticView>;
       diagnosticFolder: () => Promise<boolean>;
       diagnosticModal: (open: boolean) => Promise<void>;
-      diagnosticEvent: (action: 'special-memory' | 'interface' | 'preferences' | 'cancel-report' | 'save-response') => void;
+      diagnosticEvent: (action: 'folder-cancel' | 'folder-stale' | 'folder-created' | 'folder-display' | 'special-memory' | 'interface' | 'preferences' | 'cancel-report' | 'save-response') => void;
       onOpenHelp: (callback: (request: HelpRequest) => void) => () => void;
       setHelpOpen: (open: boolean) => Promise<void>;
       setLineNumbers: (visible: boolean) => Promise<void>;
@@ -59,7 +59,7 @@ declare global {
       onToggleCharacters: (callback: () => void) => () => void;
       listDeletedDocuments: () => Promise<TextDocument[]>;
       listFolders: () => Promise<Folder[]>;
-      createFolder: (parentId: number | null) => Promise<Folder>;
+      createFolder: (parentId: number | null, path: string) => Promise<Folder>;
       deleteEmptyFolder: (id: number, libraryPath: string) => Promise<void>;
       setEditTarget: (target: EditTarget) => Promise<void>;
       onEditAction: (callback: (action: EditAction) => void) => () => void;

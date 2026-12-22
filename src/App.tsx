@@ -258,6 +258,8 @@ export default function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [documentView, setDocumentView] = useState<DocumentView>('navigation');
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
+  const creatingFolder = useRef(false);
+  const [revealRequest, reveal] = useState(0);
   const [branchSelected, setBranchSelected] = useState(false);
   const [editingFolderId, setEditingFolderId] = useState<number | null>(null);
   const [selectedDocument, setSelectedDocument] = useState<TextDocument | null>(null);
@@ -765,21 +767,25 @@ export default function App() {
     const nextCurrentDocuments = documentsForView(nextDocuments, nextDeletedDocuments, viewOverride, folderOverride);
 
     if (nextCurrentDocuments.length === 0) {
-      invalidateEditorContext();
-      setSelectedDocument(null);
-      setTitle('');
-      setContent('');
-      setNotes('');
-      setStatus('draft');
-      setFavorite(false);
-      setFolderId(null);
-      setSaveState('idle');
+      clearDocument();
       return;
     }
 
     const targetId = nextSelectedId ?? selectedDocument?.id ?? nextCurrentDocuments[0].id;
     const nextSelected = nextCurrentDocuments.find((document) => document.id === targetId) ?? nextCurrentDocuments[0];
     applyDocument(nextSelected);
+  }
+
+  function clearDocument() {
+    invalidateEditorContext();
+    setSelectedDocument(null);
+    setTitle('');
+    setContent('');
+    setNotes('');
+    setStatus('draft');
+    setFavorite(false);
+    setFolderId(null);
+    setSaveState('idle');
   }
 
   function applyDocument(document: TextDocument) {
@@ -926,34 +932,61 @@ export default function App() {
   const specialButton = <SpecialButton role={lastSpecial}
     active={!listVisible && selectedDocument?.special_role === lastSpecial} onOpen={openSpecial} />;
 
-  async function handleCreateFolder(parentId: number | null = null) {
-    if (!(await confirmDiscardUnsavedChanges('Créer le dossier ?'))) {
-      return;
-    }
-
-    setError(null);
-    let folder: Folder;
+  async function handleCreateFolder(parentId: number | null) {
+    const path = libraryInfo?.path;
+    if (creatingFolder.current || !path) return;
+    creatingFolder.current = true;
+    const generation = libraryGeneration.current;
+    const context = editorContextRef.current;
+    const valid = () => path === activeLibraryPathRef.current && generation === libraryGeneration.current &&
+      context === editorContextRef.current && !libraryOperationRef.current;
     try {
-      folder = await createFolder(parentId);
-    } catch (createError: unknown) {
-      showOperationError(
-        'create-folder',
-        createError,
-        parentId === null ? 'Impossible de creer le dossier.' : 'Impossible de creer le sous-dossier.'
-      );
-      return;
-    }
-
-    try {
-      await refreshDocuments(undefined, 'folder', folder.id);
-      setBranchSelected(true);
-      setDocumentView('folder');
-      setSelectedFolderId(folder.id);
-      setCatalogVisible(false);
-      hideSearchResults();
-    } catch (loadError: unknown) {
-      showOperationError('refresh-after-create-folder', loadError, 'Dossier cree, mais actualisation impossible.');
-    }
+      if (!(await confirmDiscardUnsavedChanges('Créer le dossier ?'))) {
+        window.textotheque.diagnosticEvent('folder-cancel');
+        return;
+      }
+      if (!valid()) {
+        window.textotheque.diagnosticEvent('folder-stale');
+        setError('Le contexte a changé. Création annulée.');
+        return;
+      }
+      const draft = latestDraftRef.current;
+      setError(null);
+      let folder: Folder;
+      try {
+        folder = await createFolder(parentId, path);
+      } catch (failure) {
+        showOperationError('create-folder', failure, 'Création impossible. Vérifiez la bibliothèque et le dossier parent.');
+        return;
+      }
+      try {
+        const [rows, library] = await Promise.all([listFolders(), getLibraryInfo()]);
+        const latest = latestDraftRef.current;
+        if (!valid() || library.path !== path || (draft && latest && !sameDocumentInput(draft.input, latest.input)) ||
+            folder.parent_id !== parentId || !rows.some(row => row.id === folder.id && row.parent_id === parentId)) {
+          throw Error();
+        }
+        flushSync(() => {
+          setFolders(rows);
+          clearDocument();
+          setBranchSelected(true);
+          setDocumentView('folder');
+          setSelectedFolderId(folder.id);
+          setCatalogVisible(false);
+          hideSearchResults();
+          reveal(n => n+1);
+        });
+        const row = document.querySelector('.folder-row[data-folder-id="'+folder.id+'"] .folder-button.selected');
+        const viewport = row?.closest('.navigation-scroll-region')?.getBoundingClientRect();
+        const bounds = row?.getBoundingClientRect();
+        if (!row || !bounds?.width || !viewport || getComputedStyle(row).visibility !== 'visible' ||
+            bounds.top < viewport.top-1 || bounds.bottom > viewport.bottom+1) throw Error();
+        window.textotheque.diagnosticEvent('folder-created');
+      } catch {
+        window.textotheque.diagnosticEvent('folder-display');
+        setError('Dossier créé, mais affichage impossible. Vérifiez la bibliothèque avant de réessayer.');
+      }
+    } finally { creatingFolder.current = false; }
   }
 
   async function handleRenameFolder(id: number, name: string) {
@@ -1086,6 +1119,7 @@ export default function App() {
 
     const opened = target;
     const show = () => {
+      reveal(n => n+1);
       if (role) setSpecialChoice({ key: preferenceKey, role });
       if (command || role) {
         setDocumentView(role ? 'all' : opened.folder_id === null ? 'unfiled' : 'folder');
@@ -2121,6 +2155,7 @@ export default function App() {
         }
       >
         {paneLayout.leftVisible ? <NavigationPane
+          revealRequest={revealRequest}
           explorerOrder={explorerOrder}
           key={libraryInfo?.path ?? 'loading-library'}
           allDocuments={documents}

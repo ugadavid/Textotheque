@@ -6,6 +6,8 @@ import type { DiagnosticEvent, DiagnosticView } from '../src/types/diagnostic.js
 const limits = { days: 14, fileBytes: 512 * 1024, totalBytes: 8 * 1024 * 1024, events: 500 };
 const managed = /^textotheque-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}-\d{5}\.jsonl$/;
 const causes = {
+  FOLDER_VISIBLE: 'Dossier créé, relu et sélectionné', FOLDER_HIDDEN: 'Dossier créé, affichage non confirmé',
+  FOLDER_MISSING: 'Dossier introuvable', FOLDER_CANCELLED: 'Création de dossier annulée',
   SETTINGS_FAILED: 'Réglages non confirmés', ACTIVE: 'Réglages relus et actifs',
   WEB_REFUSED: 'Demande web refusée', WEB_FAILED: 'Échec de la remise au système',
   WEB_ACCEPTED: 'Demande acceptée par le système, chargement non vérifié',
@@ -24,7 +26,7 @@ type Code = keyof typeof causes;
 export function failureCode(error: unknown): Code {
   if (error instanceof Error && /^Cannot open database/i.test(error.message)) return 'SQLITE_CANTOPEN';
   const code = (error as {code?: unknown})?.code;
-  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['SETTINGS_CANCELLED','ACTIVE','WEB_ACCEPTED','PENDING','VERIFIED','CANCELLED','VISIBLE','DISCARDED'].includes(code)) return code as Code;
+  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['FOLDER_VISIBLE','FOLDER_CANCELLED','SETTINGS_CANCELLED','ACTIVE','WEB_ACCEPTED','PENDING','VERIFIED','CANCELLED','VISIBLE','DISCARDED'].includes(code)) return code as Code;
   if (typeof code === 'string') {
     for (const family of ['SQLITE_CANTOPEN', 'SQLITE_IOERR', 'SQLITE_BUSY', 'SQLITE_READONLY', 'SQLITE_CONSTRAINT'] as const) {
       if (code.startsWith(family + '_')) return family;
@@ -63,8 +65,8 @@ export class DiagnosticLog {
 
   record(component: string, action: string, step: string, code: Code, operation: string = randomUUID(), start = this.now()) {
     const time = this.now();
-    const result = code === 'PENDING' ? 'unknown' : (code === 'ACTIVE' || code === 'VERIFIED' || code === 'VISIBLE' || code === 'WEB_ACCEPTED') ? 'success' :
-      (code === 'CANCELLED' || code === 'DISCARDED' || code === 'SETTINGS_CANCELLED') ? 'cancelled' : 'error';
+    const result = code === 'PENDING' ? 'unknown' : (code === 'FOLDER_VISIBLE' || code === 'ACTIVE' || code === 'VERIFIED' || code === 'VISIBLE' || code === 'WEB_ACCEPTED') ? 'success' :
+      (code === 'FOLDER_CANCELLED' || code === 'CANCELLED' || code === 'DISCARDED' || code === 'SETTINGS_CANCELLED') ? 'cancelled' : 'error';
     const event: DiagnosticEvent = {
       utc: new Date(time).toISOString(), application: 'Textotheque', platform: process.platform,
       version: this.version, environment: this.environment, session: this.session, operation,

@@ -66,7 +66,7 @@ async function checkWindow(win, phase, second) {
   await wait(() => read("document.activeElement === document.querySelector('.content-editor')"), 'Focus éditeur');
   await click('.navigation-home');
   await has('.folder-section');
-  await click('.expand-all-folders');
+  if (await read("document.querySelector('.folder-toggle-all').title==='Tout déplier'")) await click('.folder-toggle-all');
   await has('.tree-document-button');
   await read(`(() => {
     const e = document.querySelector('.content-editor');

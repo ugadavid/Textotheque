@@ -128,7 +128,7 @@ const api = {
   },
   listDeletedDocuments: (): Promise<TextDocument[]> => ipcRenderer.invoke('documents:list-deleted'),
   listFolders: (): Promise<Folder[]> => ipcRenderer.invoke('folders:list'),
-  createFolder: (parentId: number | null): Promise<Folder> => ipcRenderer.invoke('folders:create', parentId),
+  createFolder: (parentId: number | null, path: string): Promise<Folder> => ipcRenderer.invoke('folders:create', parentId, path),
   deleteEmptyFolder: (id: number, libraryPath: string): Promise<void> => ipcRenderer.invoke('folders:delete-empty', id, libraryPath),
   setEditTarget: (target: EditTarget): Promise<void> => ipcRenderer.invoke('edit:set-target', target),
   onEditAction: (callback: (action: EditAction) => void) => {

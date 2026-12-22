@@ -68,7 +68,7 @@ async function check(win) {
     assert.ok(items()[2].type==='separator' && items()[4].type==='separator');
     if(process.argv.includes('--collisions')) {
       const fixture=['Été','Été','Été — Atelier · #1','Été — Atelier · #1 · #1','Été','R&D 🚀','L'.repeat(80),'L'.repeat(81)];
-      await read(`(async()=>{const a=window.textotheque,lib=await a.getLibraryInfo(),folder=await a.createFolder(null);
+      await read(`(async()=>{const a=window.textotheque,lib=await a.getLibraryInfo(),folder=await a.createFolder(null,lib.path);
         await a.renameFolder(folder.id,'Atelier');
         for(const title of ${JSON.stringify(fixture)}) {
           const doc=await a.createDocument(folder.id);
@@ -126,7 +126,7 @@ async function check(win) {
       assert.equal(rows(i)[0].enabled,false);
     }
     assert.equal(db.prepare('SELECT count(*) n FROM documents').get().n,0);
-    await read(`(async()=>{const a=window.textotheque,lib=await a.getLibraryInfo(),folder=await a.createFolder(null);
+    await read(`(async()=>{const a=window.textotheque,lib=await a.getLibraryInfo(),folder=await a.createFolder(null,lib.path);
       await a.renameFolder(folder.id,'Atelier');
       const names=${JSON.stringify(names)};
       for(const [index,name] of names.entries()){

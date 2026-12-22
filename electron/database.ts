@@ -1247,7 +1247,7 @@ export class TextothequeDatabase {
 
     const folder = this.db.prepare(`SELECT 1 FROM folders WHERE id = ?`).get(folderId);
     if (!folder) {
-      throw new Error(`${operation} : le dossier ${folderId} est introuvable.`);
+      throw Object.assign(new Error(`${operation} : le dossier ${folderId} est introuvable.`), {code:'FOLDER_MISSING'});
     }
   }
 
@@ -1733,29 +1733,31 @@ export class TextothequeDatabase {
   }
 
   createFolder(parentId: number | null = null): Folder {
-    this.assertFolderExists(parentId, 'Impossible de creer le sous-dossier');
-    const now = nowIso();
-    const position = this.db
-      .prepare(
-        `SELECT COALESCE(MAX(position), 0) + 1 AS next_position
-         FROM folders
-         WHERE (parent_id IS NULL AND @parent_id IS NULL) OR parent_id = @parent_id`
-      )
-      .get({ parent_id: parentId }) as { next_position: number };
-    const result = this.db
-      .prepare(
-        `INSERT INTO folders (name, parent_id, position, created_at, updated_at)
-         VALUES ('Nouveau dossier', @parent_id, @position, @now, @now)`
-      )
-      .run({ parent_id: parentId, position: position.next_position, now });
+    return this.db.transaction(() => {
+      this.assertFolderExists(parentId, 'Impossible de creer le sous-dossier');
+      const now = nowIso();
+      const position = this.db
+        .prepare(
+          `SELECT COALESCE(MAX(position), 0) + 1 AS next_position
+           FROM folders
+           WHERE (parent_id IS NULL AND @parent_id IS NULL) OR parent_id = @parent_id`
+        )
+        .get({ parent_id: parentId }) as { next_position: number };
+      const result = this.db
+        .prepare(
+          `INSERT INTO folders (name, parent_id, position, created_at, updated_at)
+           VALUES ('Nouveau dossier', @parent_id, @position, @now, @now)`
+        )
+        .run({ parent_id: parentId, position: position.next_position, now });
 
-    const folder = this.db
-      .prepare(`SELECT id, name, parent_id, position, created_at, updated_at FROM folders WHERE id = ?`)
-      .get(Number(result.lastInsertRowid)) as Folder | undefined;
-    if (!folder) {
-      throw new Error('Le dossier cree est introuvable.');
-    }
-    return folder;
+      const folder = this.db
+        .prepare(`SELECT id, name, parent_id, position, created_at, updated_at FROM folders WHERE id = ?`)
+        .get(Number(result.lastInsertRowid)) as Folder | undefined;
+      if (result.changes !== 1 || !folder || folder.id !== Number(result.lastInsertRowid) || folder.parent_id !== parentId) {
+        throw Object.assign(new Error('Création du dossier non conforme.'), {code:'MISMATCH'});
+      }
+      return folder;
+    }).immediate();
   }
 
   deleteEmptyFolder(id: number): void {

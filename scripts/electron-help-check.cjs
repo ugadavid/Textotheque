@@ -64,6 +64,7 @@ async function checkHelp(win) {
   await open(0,'presentation');
   assert.ok(await read("document.querySelector('.help-dialog').textContent.includes('Outils → Substitutions…')"));
   assert.ok(await read("document.querySelector('.help-dialog').textContent.includes('Double-cliquez sur le titre')"));
+  assert.ok(await read("document.querySelector('.help-dialog').textContent.includes('Maj+F10')"));
   assert.ok(await read("!!document.querySelector('.title-dirty-marker')"));
   key('Escape');
   await closed();

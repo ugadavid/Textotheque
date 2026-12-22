@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useMemo, useState, type MouseEvent } from 'react';
 import type { Folder, TextDocument } from '../types/document';
 import type { ExplorerOrder } from '../services/explorer-order';
 
@@ -7,9 +7,10 @@ const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true })
 type DocumentView = 'navigation' | 'all' | 'unfiled' | 'folder' | 'trash';
 
 type DocumentAction = 'rename' | 'trash' | 'restore';
-type MenuTarget = { folder: Folder } | { doc: TextDocument; view: DocumentView };
+type MenuTarget = { root: true } | { folder: Folder } | { doc: TextDocument; view: DocumentView };
 
 interface NavigationPaneProps {
+  revealRequest: number;
   explorerOrder: ExplorerOrder;
   allDocuments: TextDocument[];
   deletedDocuments: TextDocument[];
@@ -98,12 +99,21 @@ export default function NavigationPane(props: NavigationPaneProps) {
   } = props;
   const { editingFolderId, onEditFolder } = props;
   const [folderMenu, setFolderMenu] = useState<{
-    target: MenuTarget; x: number; y: number; trigger: HTMLButtonElement;
+    target: MenuTarget; x: number; y: number; trigger: HTMLElement;
   } | null>(null);
 
-  function openMenu(event: MouseEvent<HTMLButtonElement>, target: MenuTarget) {
+  const region = useRef<HTMLDivElement>(null);
+  const scrollToSelection = useRef(false);
+  const menu = useRef<HTMLDivElement>(null);
+
+  function openMenu(event: MouseEvent<HTMLElement>, target: MenuTarget) {
+    if (event.target instanceof HTMLInputElement) return;
+    event.stopPropagation();
     event.preventDefault();
-    const trigger = event.currentTarget;
+    const trigger = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('button, [aria-haspopup="menu"]') ??
+        ('folder' in target ? event.currentTarget.querySelector<HTMLElement>('.folder-button') : region.current) ?? event.currentTarget
+      : event.currentTarget;
     const rect = trigger.getBoundingClientRect();
     const keyboard = event.clientX === 0 && event.clientY === 0;
     setFolderMenu({ target, trigger, x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY });
@@ -131,6 +141,19 @@ export default function NavigationPane(props: NavigationPaneProps) {
   }, [treeDocuments, explorerOrder]);
   const unfiledDocuments = documentsByFolder.get(null) ?? [];
 
+  useLayoutEffect(() => {
+    if (!folderMenu || !menu.current) return;
+    const element = menu.current;
+    const { width, height } = element.getBoundingClientRect();
+    element.style.left = Math.max(4, Math.min(folderMenu.x, innerWidth-width-4))+'px';
+    element.style.top = Math.max(4, Math.min(folderMenu.y, innerHeight-height-4))+'px';
+    element.querySelector('button')?.focus({preventScroll:true});
+  }, [folderMenu]);
+
+  useEffect(() => { setFolderMenu(null); }, [currentView, explorerOrder, folders, props.revealRequest]);
+  useLayoutEffect(() => {
+    if (folderMenu && !folderMenu.trigger.isConnected) setFolderMenu(null);
+  }, [folderMenu, folderRows, treeDocuments, isUnfiledExpanded]);
   useEffect(() => {
     if (!folderMenu) return;
     const close = () => setFolderMenu(null);
@@ -139,9 +162,11 @@ export default function NavigationPane(props: NavigationPaneProps) {
     }
     document.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
     };
   }, [folderMenu]);
 
@@ -149,10 +174,15 @@ export default function NavigationPane(props: NavigationPaneProps) {
     window.localStorage.setItem(EXPANDED_FOLDERS_KEY, JSON.stringify([...expandedFolderIds]));
   }, [expandedFolderIds]);
 
-  useEffect(() => {
+  const selectedDocument = treeDocuments.find(doc => doc.id === selectedDocumentId);
+  const folderId = selectedDocument ? selectedDocument.folder_id : selectedFolderId;
+  const anyOpen = folderRows.some(row => expandedFolderIds.has(row.id));
+  const toggleLabel = anyOpen ? 'Tout replier' : 'Tout déplier';
+
+  // An autosave replaces the document object without navigating.
+  useLayoutEffect(() => {
     if (!isNavigationMode) return;
-    const selectedDocument = treeDocuments.find((document) => document.id === selectedDocumentId);
-    const folderId = selectedDocument?.folder_id ?? selectedFolderId;
+    scrollToSelection.current = true;
     if (folderId === null || folderId === undefined) {
       if (selectedDocument || currentView === 'unfiled') setIsUnfiledExpanded(true);
       return;
@@ -164,7 +194,15 @@ export default function NavigationPane(props: NavigationPaneProps) {
       idsToOpen.forEach((id) => next.add(id));
       return next;
     });
-  }, [currentView, folders, isNavigationMode, selectedDocumentId, selectedFolderId, treeDocuments]);
+  }, [currentView, folderId, selectedDocumentId, props.revealRequest]);
+
+  useLayoutEffect(() => {
+    if (!isNavigationMode || !scrollToSelection.current) return;
+    const selected = region.current?.querySelector('.folder-button.selected, .tree-document-button.selected');
+    if (!selected) return;
+    selected.scrollIntoView({block:'nearest'});
+    scrollToSelection.current = false;
+  }, [currentView, selectedFolderId, selectedDocumentId, props.revealRequest, props.branchSelected, folderRows]);
 
   useEffect(() => {
     if (editingFolderId === null) return;
@@ -211,8 +249,11 @@ export default function NavigationPane(props: NavigationPaneProps) {
   }
 
   const target = folderMenu?.target;
-  function menuButton(label: string, action: () => void, first = false) {
-    return <button type="button" role="menuitem" autoFocus={first} onClick={() => {
+  const creation = target && ('root' in target || 'folder' in target || target.view === 'folder' || target.view === 'unfiled');
+  const parent = target && 'folder' in target ? target.folder.id :
+    target && 'doc' in target && target.view === 'folder' ? target.doc.folder_id : null;
+  function menuButton(label: string, action: () => void) {
+    return <button type="button" role="menuitem" onClick={() => {
       setFolderMenu(null);
       action();
     }}>{label}</button>;
@@ -235,7 +276,21 @@ export default function NavigationPane(props: NavigationPaneProps) {
       </button>
     </div>
 
-    <div className="navigation-scroll-region">
+    <div className="navigation-scroll-region" ref={region} tabIndex={-1}
+      onScroll={() => setFolderMenu(null)}
+      onContextMenu={event => {
+        if (!isNavigationMode || !(event.target instanceof Element) || event.target.closest('input')) return;
+        const el = event.currentTarget;
+        if (event.clientX >= el.getBoundingClientRect().left + el.clientWidth) return;
+        openMenu(event, {root:true});
+      }}
+      onKeyDown={event => {
+        if (event.target instanceof HTMLInputElement) return;
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+          event.preventDefault();
+          event.target.dispatchEvent(new globalThis.MouseEvent('contextmenu', {bubbles:true, cancelable:true}));
+        }
+      }}>
       {currentView === 'all' ? simpleList(allDocuments, 'Tous les textes', 'Aucun document pour le moment.', 'all') : null}
       {currentView === 'trash' ? <section className="navigation-mode" aria-label="Corbeille">
         <div className="navigation-mode-header"><span>Corbeille</span><strong>{trashCount}</strong></div>
@@ -245,29 +300,36 @@ export default function NavigationPane(props: NavigationPaneProps) {
 
       {isNavigationMode ? <>
         <section className="folder-section" aria-label="Dossiers virtuels">
-          <div className="folder-section-header"><span>Dossiers</span><div className="folder-actions">
-            <button className="collapse-all-folders" type="button" onClick={() => setExpandedFolderIds(new Set())} title="Tout replier" aria-label="Tout replier">▸</button>
-            <button className="expand-all-folders" type="button" onClick={() => setExpandedFolderIds(new Set(folders.map((folder) => folder.id)))} title="Tout déplier" aria-label="Tout déplier">▾</button>
-            <button type="button" onClick={() => onCreateFolder(null)} title="Nouveau dossier racine">+</button>
-            {currentView === 'folder' && selectedFolderId !== null ? <button type="button" onClick={() => onCreateFolder(selectedFolderId)} title="Nouveau sous-dossier">+/</button> : null}
-          </div></div>
+          <div className="folder-section-header">
+            <span tabIndex={0} role="button" aria-haspopup="menu" title="Clic droit ou Maj+F10 pour créer un dossier racine"
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.currentTarget.dispatchEvent(new globalThis.MouseEvent('contextmenu', {bubbles:true}));
+                }
+              }}>Dossiers</span>
+            <button type="button" className="folder-toggle-button folder-toggle-all" disabled={!folders.length}
+              title={toggleLabel} aria-label={toggleLabel}
+              onClick={() => setExpandedFolderIds(new Set(anyOpen ? [] : folders.map(folder => folder.id)))}>
+              {anyOpen ? '▾' : '▸'}
+            </button>
+          </div>
           {folderRows.length === 0 ? <p className="folder-empty">Aucun dossier.</p> : <div className="folder-list">
             {folderRows.map((folder) => {
               const isSelected = props.branchSelected && currentView === 'folder' && selectedFolderId === folder.id;
               const isExpanded = expandedFolderIds.has(folder.id);
               const folderDocuments = isExpanded ? documentsByFolder.get(folder.id) ?? [] : [];
-              const openFolderMenu = (event: MouseEvent<HTMLButtonElement>) => openMenu(event, { folder });
               const startRename = () => onEditFolder(folder.id);
               const commitRename = (name: string) => { onRenameFolder(folder.id, name); onEditFolder(null); };
-              return <div className="folder-row" key={folder.id}>
+              return <div className="folder-row" data-folder-id={folder.id} key={folder.id} onContextMenu={event => openMenu(event, {folder})}>
                 {editingFolderId === folder.id ? <input
                   className="folder-name-input" defaultValue={folder.name} autoFocus style={{ marginLeft: `${folder.depth * 18}px` }}
                   onBlur={(event) => commitRename(event.currentTarget.value)}
                   onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { onEditFolder(null); } }}
                 /> : <>
-                  <button className="folder-toggle-button" type="button" style={{ marginLeft: `${folder.depth * 18}px` }} onClick={() => toggleFolder(folder.id)} onContextMenu={openFolderMenu} title={isExpanded ? 'Replier le dossier' : 'Déplier le dossier'} aria-label={isExpanded ? 'Replier le dossier' : 'Déplier le dossier'}>{isExpanded ? '▾' : '▸'}</button>
+                  <button className="folder-toggle-button" type="button" style={{ marginLeft: `${folder.depth * 18}px` }} onClick={() => toggleFolder(folder.id)} title={isExpanded ? 'Replier le dossier' : 'Déplier le dossier'} aria-label={isExpanded ? 'Replier le dossier' : 'Déplier le dossier'}>{isExpanded ? '▾' : '▸'}</button>
                   <button className={isSelected ? 'folder-button selected' : 'folder-button'} type="button" onClick={() => onViewChange('folder', folder.id)} onDoubleClick={startRename}
-                    aria-haspopup="menu" onContextMenu={openFolderMenu} title="Double-clic pour renommer">
+                    aria-haspopup="menu" title="Double-clic pour renommer">
                     <span className="folder-label"><span className="folder-icon" aria-hidden="true" />{folder.name}</span><strong>{folderDocumentCounts[folder.id] ?? 0}</strong>
                   </button>
                 </>}
@@ -298,16 +360,16 @@ export default function NavigationPane(props: NavigationPaneProps) {
         </section>
       </> : null}
     </div>
-    {folderMenu && target && <div className="folder-context-menu" role="menu"
-      aria-label={'folder' in target ? target.folder.name : displayTitle(target.doc)}
-      style={{
-        left: folderMenu.x < window.innerWidth / 2 ? folderMenu.x : undefined,
-        right: folderMenu.x >= window.innerWidth / 2 ? window.innerWidth - folderMenu.x : undefined,
-        top: folderMenu.y < window.innerHeight / 2 ? folderMenu.y : undefined,
-        bottom: folderMenu.y >= window.innerHeight / 2 ? window.innerHeight - folderMenu.y : undefined,
-      }}
+    {folderMenu && target && <div ref={menu} className="folder-context-menu" role="menu"
+      aria-label={'folder' in target ? target.folder.name : 'doc' in target ? displayTitle(target.doc) : 'Dossiers'}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFolderMenu(null); }}
       onKeyDown={event => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const items = Array.from(event.currentTarget.querySelectorAll('button'));
+          const index = items.findIndex(item => item === document.activeElement);
+          items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+        }
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
@@ -315,13 +377,18 @@ export default function NavigationPane(props: NavigationPaneProps) {
           setFolderMenu(null);
         }
       }}>
-      {'folder' in target ? <>
-        {menuButton('Renommer', () => onEditFolder(target.folder.id), true)}
+      {creation && <>
+        {parent !== null && menuButton('Nouveau dossier', () => onCreateFolder(parent))}
+        {menuButton('Nouveau dossier racine', () => onCreateFolder(null))}
+        {!('root' in target) && <hr />}
+      </>}
+      {'root' in target ? null : 'folder' in target ? <>
+        {menuButton('Renommer', () => onEditFolder(target.folder.id))}
         {menuButton('Supprimer', () => props.onDeleteFolder(target.folder))}
       </> : target.doc.deleted_at
-        ? menuButton('Restaurer', () => props.onDocumentAction(target.doc, target.view, 'restore'), true)
+        ? menuButton('Restaurer', () => props.onDocumentAction(target.doc, target.view, 'restore'))
         : <>
-          {menuButton('Renommer', () => props.onDocumentAction(target.doc, target.view, 'rename'), true)}
+          {menuButton('Renommer', () => props.onDocumentAction(target.doc, target.view, 'rename'))}
           {!target.doc.special_role && menuButton('Mettre à la corbeille', () => props.onDocumentAction(target.doc, target.view, 'trash'))}
         </>}
     </div>}

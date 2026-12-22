@@ -263,7 +263,11 @@ function registerIpcHandlers(): void {
     refreshApplicationMenu();
   });
   ipcMain.on('diagnostic:renderer', (_event, action: unknown) => {
-    if (action === 'cancel-report') log.record('Interface', 'signalement', 'annulation', 'CANCELLED');
+    if (action === 'folder-cancel') log.record('Interface', 'folders:create', 'annulation', 'FOLDER_CANCELLED');
+    else if (action === 'folder-stale') log.record('Interface', 'folders:create', 'cible', 'MISMATCH');
+    else if (action === 'folder-created') log.record('Interface', 'folders:create', 'affichage', 'FOLDER_VISIBLE');
+    else if (action === 'folder-display') log.record('Interface', 'folders:create', 'affichage', 'FOLDER_HIDDEN');
+    else if (action === 'cancel-report') log.record('Interface', 'signalement', 'annulation', 'CANCELLED');
     else if (action === 'special-memory') log.record('Interface', 'special:memory', 'traitement', 'MEMORY_FAILED');
     else if (action === 'save-response' || action === 'preferences' || action === 'interface') {
       log.record('Interface', action, 'traitement', 'UNKNOWN');
@@ -431,7 +435,12 @@ function registerIpcHandlers(): void {
   });
   registerIpcHandler('documents:list-deleted', () => getDatabase().listDeletedDocuments());
   registerIpcHandler('folders:list', () => getDatabase().listFolders());
-  registerIpcHandler('folders:create', (_event, parentId: number | null) => getDatabase().createFolder(parentId));
+  registerIpcHandler('folders:create', (_event, parentId: number | null, expectedPath: string) => {
+    const db = getDatabase();
+    if (!db.isCurrentLibraryPath(expectedPath)) throw Object.assign(Error(), {code:'WRONG_LIBRARY'});
+    if (parentId !== null && !Number.isSafeInteger(parentId)) throw Error();
+    return db.createFolder(parentId);
+  });
   registerIpcHandler('edit:set-target', (_event, target: EditTarget) => {
     editTarget = target;
     for (const entry of editEntries) {

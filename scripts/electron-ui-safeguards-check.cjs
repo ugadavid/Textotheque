@@ -819,7 +819,9 @@ app
         document.querySelector('.toggle-metadata-button').click();
         await waitFor(() => document.querySelector('.folder-section') && document.querySelector('.metadata-pane'), 'panels reopened after hidden search');
 
-        document.querySelector('.folder-actions button[title="Nouveau dossier racine"]').click();
+        document.querySelector('.folder-section-header > span').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}));
+        await waitFor(() => document.querySelector('.folder-context-menu'), 'menu de création');
+        findButtonByText('.folder-context-menu button', 'Nouveau dossier racine').click();
         await waitFor(() => document.querySelector('.folder-button')?.textContent.includes('Nouveau dossier'), 'folder created');
         await waitFor(() => document.querySelector('.status-bar')?.textContent.includes('Dossier: Nouveau dossier'), 'folder status context');
         document.querySelector('.folder-row .folder-button.selected').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -897,7 +899,9 @@ app
         if (!document.querySelector('.folder-button')?.textContent.includes('3')) {
           throw new Error('folder direct document counter did not update');
         }
-        document.querySelector('.folder-actions button[title="Nouveau sous-dossier"]').click();
+        document.querySelector('.folder-row .folder-button').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}));
+        await waitFor(() => document.querySelector('.folder-context-menu'), 'menu de création');
+        findButtonByText('.folder-context-menu button', 'Nouveau dossier').click();
         await waitFor(() => Array.from(document.querySelectorAll('.folder-button')).some((item) => item.textContent.includes('Nouveau dossier')), 'subfolder created');
         dispatchShortcut('n', { ctrlKey: true });
         await waitFor(
@@ -962,9 +966,9 @@ app
         parentFolderRow().querySelector('.folder-toggle-button').click();
         await waitFor(() => folderTreeText().includes('Doc bouton dossier'), 'expanded folder shows direct documents again');
         await waitFor(() => folderTreeText().includes('Nouveau dossier'), 'expanded folder shows subfolder again');
-        document.querySelector('.collapse-all-folders').click();
+        document.querySelector('.folder-toggle-all').click();
         await waitFor(() => !folderTreeText().includes('Doc bouton dossier'), 'collapse all hides folder documents');
-        document.querySelector('.expand-all-folders').click();
+        document.querySelector('.folder-toggle-all').click();
         await waitFor(() => folderTreeText().includes('Doc sous dossier'), 'expand all shows descendants');
         setSearch('Doc bouton');
         await waitFor(() => document.querySelectorAll('.catalog-row').length === 1, 'global search from folder view');
@@ -1104,7 +1108,7 @@ app
         }
         dispatchShortcut('s', { ctrlKey: true });
         await waitFor(() => !document.querySelector('.title-dirty-marker'), 'Ctrl+S clears dirty marker');
-        await waitFor(() => document.querySelector('.status-bar')?.textContent.includes('Sauvegarde'), 'Ctrl+S updates status');
+        await waitFor(() => document.querySelector('.status-bar')?.textContent.includes('Sauvegardé'), 'Ctrl+S updates status');
 
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')
           .set.call(document.querySelector('.content-editor'), 'Contenu initial modifie');
@@ -1595,6 +1599,9 @@ app
           }
           throw new Error('Timeout: ' + label);
         };
+        const target = await waitFor(() => document.querySelector('.tree-document-button'), 'document after folder selection');
+        target.click();
+        await waitFor(() => document.querySelector('.tree-document-button.selected'), 'document selected for trash');
         const selectedId = Number(document.querySelector('.status-bar')?.textContent.match(/Document (\\d+)/)?.[1]);
         await (${trashSelected.toString()})();
         const dialog = await waitFor(() => document.querySelector('.confirm-dialog'), 'trash failure confirmation');

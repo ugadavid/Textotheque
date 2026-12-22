@@ -39,6 +39,8 @@ Pour **Ctrl + clic** sur une adresse web, `web:open` suit la remise au système.
 
 Pour **Outils → Substitutions…**, `substitutions:write` reste en attente jusqu’à la confirmation du renderer. `ACTIVE` confirme que les règles relues correspondent à la demande et sont devenues actives. `SETTINGS_CANCELLED` désigne une annulation, `SETTINGS_FAILED` une écriture non confirmée et `MISMATCH` un écart. En cas d’échec, gardez le panneau ouvert pour réessayer. Un fichier illisible au démarrage suspend le moteur et reste intact. `substitutions:apply` signale un remplacement impossible. Aucune trace de frappe ordinaire, de déclencheur ni de modèle.
 
+Pour la création contextuelle, `folders:create` indique l’annulation volontaire (`FOLDER_CANCELLED`), le refus d’une cible périmée (`FOLDER_MISSING` ou `WRONG_LIBRARY`) ou l’échec d’écriture. Un écart de parent relu annule la transaction. `FOLDER_VISIBLE` confirme la création, la relecture et la sélection de la ligne. Avec `FOLDER_HIDDEN`, le dossier a déjà été créé. Vérifiez la bibliothèque avant de relancer la commande.
+
 ## Conservation et limites
 
 Les limites sont configurées dans `electron/diagnostic.ts`. Un fichier JSONL UTF-8 par session, renouvelé au changement de jour UTC ou à 512 Kio. Au démarrage et à la rotation, suppression des seuls fichiers gérés dans cet environnement au-delà de 14 jours ou de 8 Mio cumulés. Le journal est local, lisible par les comptes autorisés par Windows. Il est indépendant des sauvegardes de bibliothèque.

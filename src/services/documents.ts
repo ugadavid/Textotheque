@@ -12,8 +12,8 @@ export async function listFolders(): Promise<Folder[]> {
   return window.textotheque.listFolders();
 }
 
-export async function createFolder(parentId: number | null = null): Promise<Folder> {
-  return window.textotheque.createFolder(parentId);
+export async function createFolder(parentId: number | null, path: string): Promise<Folder> {
+  return window.textotheque.createFolder(parentId, path);
 }
 
 export function deleteEmptyFolder(id: number, libraryPath: string): Promise<void> {

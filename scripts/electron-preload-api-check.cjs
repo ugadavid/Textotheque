@@ -273,7 +273,7 @@ app
         const createdLibrary = await api.createLibrary(createSelection.path);
         const deletedDocuments = await api.listDeletedDocuments();
         const folders = await api.listFolders();
-        const createdFolder = await api.createFolder(null);
+        const createdFolder = await api.createFolder(null,libraryInfo.path);
         const created = await api.createDocument(createdFolder.id);
         const op = await api.beginSpecial('todo', libraryInfo.path, null);
         if (!op) throw Error('Début ouverture spéciale');
