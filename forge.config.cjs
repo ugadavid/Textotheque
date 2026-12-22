@@ -22,22 +22,6 @@ module.exports = {
     },
   },
   rebuildConfig: {},
-  makers: [
-    {
-      name: '@electron-forge/maker-squirrel',
-      platforms: ['win32'],
-      config: {
-        name: 'Textotheque',
-        authors: 'David',
-        description: 'Application desktop locale d’écriture et de classement de textes',
-        exe: 'Textotheque.exe',
-        setupExe: 'Textotheque Setup.exe',
-        setupIcon: windowsIcon,
-        iconUrl: 'https://raw.githubusercontent.com/ugadavid/Textotheque/8c58e6f07fe08fe00a3b0f0754061020c3bb96e7/installer/Noisette/Windows/Textotheque.ico',
-        noMsi: true,
-      },
-    },
-  ],
   plugins: [
     {
       name: '@electron-forge/plugin-auto-unpack-natives',

@@ -109,10 +109,11 @@ async function checkHelp(win) {
   await capture('version');
   await open(3,'tools');
   const content = await read("document.querySelector('#help-content').textContent");
-  for (const [label,pkg] of Object.entries({Electron:'electron',React:'react',TypeScript:'typescript',Vite:'vite','better-sqlite3':'better-sqlite3','Electron Forge':'@electron-forge/cli','Squirrel.WindowsMaker ':'@electron-forge/maker-squirrel'})) {
+  for (const [label,pkg] of Object.entries({Electron:'electron',React:'react',TypeScript:'typescript',Vite:'vite','better-sqlite3':'better-sqlite3','Electron Forge':'@electron-forge/cli'})) {
     assert.ok(content.includes(label + require('../package-lock.json').packages['node_modules/' + pkg].version), label);
   }
   await pressF1();
+  assert.ok(content.includes("Inno Setup"));
   assert.match(content,/SQLite\d+\.\d+\.\d+/);
   assert.ok(await read("window.firstHelp === document.querySelector('.help-dialog') && document.querySelectorAll('dialog[open]').length === 1"));
   assert.equal(BrowserWindow.getAllWindows().length,1);

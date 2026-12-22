@@ -81,6 +81,34 @@ export class ActiveLibraryManager {
     return this.database;
   }
 
+  // Resolve the original target before the first synchronous IPC can record a fallback.
+  async prepareStartup(approve: (source: LibraryInspection) => Promise<boolean>): Promise<boolean> {
+    const last = this.history?.getLastActivePath();
+    const targets = last && !this.samePath(last, this.defaultDatabasePath)
+      ? [last, this.defaultDatabasePath] : [this.defaultDatabasePath];
+    for (const target of targets) {
+      if (!fs.existsSync(target)) continue;
+      const source = this.dependencies.inspectLibrary(target);
+      if (source.compatibility === 'compatible') break;
+      if (source.compatibility !== 'legacy-textotheque') continue;
+      if (!await approve(source)) return false;
+      await this.dependencies.createPreMigrationBackup(source);
+      const candidate = this.dependencies.createDatabase(target);
+      try {
+        this.validateDatabase(candidate);
+        this.database = candidate;
+        this.recordActivation(candidate.getLibraryInfo().path);
+        if (target !== targets[0]) this.startupNotice = 'Dernière bibliothèque indisponible. Bibliothèque par défaut ouverte.';
+        return true;
+      } catch (error) {
+        candidate.close();
+        throw error;
+      }
+    }
+    this.getDatabase();
+    return true;
+  }
+
   private openStartupDatabase(): TextothequeDatabase {
     const lastActivePath = this.history?.getLastActivePath();
     if (lastActivePath && !this.samePath(lastActivePath, this.defaultDatabasePath)) {
@@ -105,6 +133,10 @@ export class ActiveLibraryManager {
       }
     }
 
+    if (fs.existsSync(this.defaultDatabasePath) &&
+        this.dependencies.inspectLibrary(this.defaultDatabasePath).compatibility !== 'compatible') {
+      throw new Error('Ouverture par défaut sans autorisation de migration.');
+    }
     const fallback = this.dependencies.createDatabase(this.defaultDatabasePath);
     this.validateDatabase(fallback);
     this.recordActivation(fallback.getLibraryInfo().path);

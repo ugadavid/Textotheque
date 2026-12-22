@@ -863,7 +863,8 @@ function availablePreMigrationBackupPath(source: LibraryInspection): string {
 }
 
 export async function createVerifiedPreMigrationBackup(
-  sourceInspection: LibraryInspection
+  sourceInspection: LibraryInspection,
+  backupDirectory?: string
 ): Promise<PreMigrationBackupResult> {
   if (
     !sourceInspection.readable ||
@@ -874,7 +875,9 @@ export async function createVerifiedPreMigrationBackup(
     throw new Error("La source n'est pas une bibliothèque legacy sauvegardable avant migration.");
   }
 
-  const destinationPath = availablePreMigrationBackupPath(sourceInspection);
+  const destinationPath = availablePreMigrationBackupPath(backupDirectory
+    ? { ...sourceInspection, path: path.join(backupDirectory, sourceInspection.fileName) }
+    : sourceInspection);
   let sourceDb: Database.Database | null = null;
   let destinationDb: Database.Database | null = null;
   try {
@@ -896,6 +899,9 @@ export async function createVerifiedPreMigrationBackup(
     }
 
     destinationDb = new Database(destinationPath, { readonly: true, fileMustExist: true });
+    if (destinationDb.pragma('integrity_check', { simple: true }) !== 'ok') {
+      throw new Error('Sauvegarde pré-migration corrompue.');
+    }
     const destinationFingerprint = fingerprintLibrary(destinationDb);
     if (JSON.stringify(destinationFingerprint) !== JSON.stringify(sourceFingerprint)) {
       throw new Error("Le contenu représentatif du backup pré-migration ne correspond pas à la source.");

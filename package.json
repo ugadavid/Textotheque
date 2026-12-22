@@ -14,8 +14,8 @@
     "dev:electron": "wait-on http://localhost:5173 && tsc -p electron/tsconfig.json && electron .",
     "build": "tsc -b && vite build && tsc -p electron/tsconfig.json",
     "package:win": "npm run build && electron-forge package --platform=win32",
-    "make:win": "npm run build && electron-forge make --platform=win32",
-    "release:win": "npm run make:win && node scripts/stage-windows-release.cjs",
+    "make:win": "npm run package:win && node scripts/make-inno.cjs",
+    "release:win": "npm run package:win && node scripts/make-inno.cjs --stage",
     "start": "npm run build && electron .",
     "test:db": "tsc -p electron/tsconfig.json && electron scripts/electron-db-check.cjs",
     "test:preload": "tsc -p electron/tsconfig.json && electron scripts/electron-preload-api-check.cjs",
@@ -29,6 +29,7 @@
     "test:electron-sqlite": "electron scripts/electron-sqlite-smoke.cjs",
     "test:legacy-migration": "tsc -p electron/tsconfig.json && electron scripts/electron-legacy-migration-check.cjs",
     "test:library": "tsc -p electron/tsconfig.json && electron scripts/electron-library-check.cjs",
+    "test:startup-migration": "tsc -p electron/tsconfig.json && electron scripts/electron-startup-migration-check.cjs",
     "test:library-history": "tsc -p electron/tsconfig.json && electron scripts/electron-library-history-check.cjs",
     "test:autosave": "npm run build && electron scripts/electron-autosave-check.cjs",
     "test:text-export": "npm run build && electron scripts/electron-text-export-check.cjs",
@@ -39,15 +40,12 @@
     "test:saved-searches": "tsc -p electron/tsconfig.json && electron scripts/electron-saved-searches-check.cjs"
   },
   "dependencies": {
-    "better-sqlite3": "^11.8.1",
-    "electron-squirrel-startup": "^1.0.1"
+    "better-sqlite3": "^11.8.1"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.11.2",
-    "@electron-forge/maker-squirrel": "^7.11.2",
     "@electron-forge/plugin-auto-unpack-natives": "^7.11.2",
     "@types/better-sqlite3": "^7.6.12",
-    "@types/electron-squirrel-startup": "^1.0.2",
     "@types/node": "^22.10.5",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",

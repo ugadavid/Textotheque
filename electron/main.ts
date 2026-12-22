@@ -23,7 +23,8 @@ import {
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import electronSquirrelStartup from 'electron-squirrel-startup';
+import { saveSquirrelState } from './transition.js';
+import os from 'node:os';
 import {
   CURRENT_SCHEMA_VERSION,
   type DocumentCatalogOptions,
@@ -53,18 +54,23 @@ const packagedSmokeCheckRequested = process.argv.includes('--textotheque-check-p
 const concurrentRuntimeCheckRequested = process.argv.includes('--textotheque-check-concurrent-runtime');
 const diagnosticMode = identityCheckRequested || ipcErrorCheckRequested || packagedSmokeCheckRequested || concurrentRuntimeCheckRequested;
 const runtimeProfile = resolveRuntimeProfile(app.getPath('appData'), app.isPackaged);
-const testUserDataPath = diagnosticMode ? process.env.TEXTOTHEQUE_TEST_USER_DATA_PATH : undefined;
+const requestedProfile = process.env.TEXTOTHEQUE_TEST_USER_DATA_PATH;
+const fixture = requestedProfile && path.resolve(requestedProfile).startsWith(path.join(os.tmpdir(), 'textotheque-test-')) &&
+  process.env.TEXTOTHEQUE_DB_PATH && process.env.TEXTOTHEQUE_LIBRARY_HISTORY_PATH;
+const testUserDataPath = diagnosticMode || fixture ? requestedProfile : undefined;
+const transition = app.isPackaged && process.argv.includes('--backup-before-inno');
 const activeUserDataPath = testUserDataPath ? path.resolve(testUserDataPath) : runtimeProfile.userDataPath;
-const appUserModelId = 'com.squirrel.Textotheque.Textotheque';
+const appUserModelId = app.isPackaged ? 'McSkys.Textotheque' : 'McSkys.Textotheque.Dev';
 const windowIcon = app.isPackaged
   ? path.join(process.resourcesPath, 'textotheque.ico')
   : path.join(__dirname, '..', 'assets', 'branding', 'textotheque.ico');
 
-if (!electronSquirrelStartup) {
-  fs.mkdirSync(activeUserDataPath, { recursive: true });
+{
+  const session = transition ? app.commandLine.getSwitchValue('user-data-dir') : activeUserDataPath;
+  fs.mkdirSync(session, { recursive: true });
   app.setName(runtimeProfile.displayName);
-  app.setPath('userData', activeUserDataPath);
-  app.setPath('sessionData', activeUserDataPath);
+  app.setPath('userData', session);
+  app.setPath('sessionData', session);
   app.setAppUserModelId(appUserModelId);
 }
 
@@ -910,9 +916,15 @@ async function runIpcErrorCheck(): Promise<void> {
   app.quit();
 }
 
-if (electronSquirrelStartup) {
-  app.quit();
-} else app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (transition) {
+    const history = process.env.TEXTOTHEQUE_LIBRARY_HISTORY_PATH ?? path.join(activeUserDataPath, 'library-history.json');
+    const previous = path.join(process.env.LOCALAPPDATA!, 'Textotheque');
+    if (fs.lstatSync(previous).isSymbolicLink()) throw new Error('Dossier redirigé');
+    await saveSquirrelState(activeUserDataPath, getDatabasePath(), history);
+    app.exit(0);
+    return;
+  }
   if (identityCheckRequested) {
     console.log(
       `textotheque app identity: ${JSON.stringify({
@@ -959,6 +971,16 @@ if (electronSquirrelStartup) {
     return;
   }
 
+  libraryManager = new ActiveLibraryManager(getDatabasePath(), undefined, getLibraryHistory());
+  const ready = await libraryManager.prepareStartup(async source => {
+    const choice = await dialog.showMessageBox({
+      type: 'question', buttons: ['Sauvegarder et migrer', 'Annuler'], cancelId: 1, defaultId: 1,
+      message: 'Mettre à jour la bibliothèque pour Textothèque ?',
+      detail: source.path + '\nUne sauvegarde sera vérifiée avant la migration. Annuler ferme Textothèque sans modifier la bibliothèque.'
+    });
+    return choice.response === 0;
+  });
+  if (!ready) return app.quit();
   openWindow();
 
   app.on('activate', () => {
@@ -966,19 +988,22 @@ if (electronSquirrelStartup) {
       openWindow();
     }
   });
+}).catch(() => {
+  if (!transition) dialog.showErrorBox('Textothèque', 'Ouverture impossible. Vérifiez la bibliothèque et l’espace disponible avant de réessayer.');
+  app.exit(1);
 });
 
-if (!electronSquirrelStartup) app.on('window-all-closed', () => {
+app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
 });
 
-if (!electronSquirrelStartup) app.on('before-quit', () => {
+app.on('before-quit', () => {
   libraryManager?.close();
 });
 
-if (!electronSquirrelStartup) app.once('will-quit', event => {
+app.once('will-quit', event => {
   event.preventDefault();
   void Promise.race([log.flush(), new Promise(resolve => setTimeout(resolve, 350))]).then(() => app.quit());
 });

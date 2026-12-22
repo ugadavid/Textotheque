@@ -1,0 +1,16 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { version } = require('../package.json');
+const root = path.resolve(__dirname, '..');
+process.chdir(root);
+if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Windows x64 requis');
+const compiler = process.env.ISCC || path.join(process.env.LOCALAPPDATA, 'Programs/InnoSetup7/ISCC.exe');
+const exe = 'out/Textotheque-win32-x64/Textotheque.exe';
+const output = fs.mkdtempSync(path.resolve('out/inno-'));
+const setup = path.join(output, 'Textotheque-Inno-' + version + '-x64.exe');
+execFileSync('python', ['scripts/check-windows-icon.py', exe], {stdio:'inherit'});
+execFileSync(compiler, ['/Q', '/DVersion=' + version, '/O' + output, 'installer/Textotheque.iss'], {stdio:'inherit'});
+execFileSync('python', ['scripts/check-windows-icon.py', setup], {stdio:'inherit'});
+console.log(setup);
+if (process.argv.includes('--stage')) require('./stage-windows-release.cjs')(setup);

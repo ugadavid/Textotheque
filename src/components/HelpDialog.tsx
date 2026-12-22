@@ -44,7 +44,7 @@ const tools = [
   ['SQLite', 'sqlite', 'Conserve les textes dans une bibliothèque locale et assure la recherche plein texte.'],
   ['better-sqlite3', 'better-sqlite3', 'Permet au processus principal de lire et d’écrire la bibliothèque SQLite.'],
   ['Electron Forge', '@electron-forge/cli', 'Assemble l’application et ses composants pour la distribution.'],
-  ['Squirrel.Windows', '@electron-forge/maker-squirrel', 'Le maker Squirrel de Forge produit l’installateur Windows.'],
+  ['Inno Setup', 'inno', 'Produit le programme d’installation Windows hors ligne.'],
 ];
 
 function HelpContent({ tab, schema, packaged }: HelpRequest) {
@@ -81,7 +81,7 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
       </dl>
     </>;
     case 'tools': return <><h2>Outils et composants</h2><dl className="help-list">{tools.map(([name, key, role]) =>
-      <div key={key}><dt>{name}<small>{key === '@electron-forge/maker-squirrel' ? 'Maker ' : ''}{__TOOL_VERSIONS__[key]}</small></dt><dd>{role}</dd></div>)}</dl></>;
+      <div key={key}><dt>{name}<small>{__TOOL_VERSIONS__[key]}</small></dt><dd>{role}</dd></div>)}</dl></>;
   }
 }
 

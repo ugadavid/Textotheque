@@ -5,15 +5,12 @@ const { spawnSync } = require('node:child_process');
 const { createTestTempDirectory, removeTestTempDirectory } = require('./test-temp-directory.cjs');
 
 const projectRoot = path.resolve(__dirname, '..');
-const setupPath = path.join(projectRoot, 'out', 'make', 'squirrel.windows', process.arch, 'Textotheque Setup.exe');
-assert(fs.existsSync(setupPath), `Installateur introuvable: ${setupPath}`);
-
 const tempDirectory = createTestTempDirectory('installer-smoke');
 const stableTestProfile = path.join(tempDirectory, 'Textotheque-Stable-Test');
 const reportPath = path.join(tempDirectory, 'installed-smoke-report.json');
-const installRoot = path.join(process.env.LOCALAPPDATA, 'Textotheque');
+const installRoot = path.join(process.env.LOCALAPPDATA, 'Programs', 'Textotheque');
 const installedExecutable = path.join(installRoot, 'Textotheque.exe');
-const shortcutPath = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'David', 'Textotheque.lnk');
+const shortcutPath = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Textothèque.lnk');
 
 function run(file, args, env, timeout = 30000) {
   const result = spawnSync(file, args, { cwd: tempDirectory, env, encoding: 'utf8', windowsHide: true, timeout });
@@ -26,6 +23,11 @@ try {
   assert(fs.existsSync(installedExecutable), `Executable installe introuvable: ${installedExecutable}`);
   assert(fs.existsSync(shortcutPath), `Raccourci menu Demarrer absent: ${shortcutPath}`);
 
+  for (const name of ['Textotheque.exe','resources/app.asar','resources/textotheque.ico']) {
+    assert(fs.readFileSync(path.join(installRoot, name)).equals(
+      fs.readFileSync(path.join(projectRoot, 'out/Textotheque-win32-x64', name))), name);
+  }
+  assert(fs.existsSync(path.join(installRoot, 'unins000.exe')));
   const smokeEnv = {
     ...process.env,
     TEXTOTHEQUE_TEST_USER_DATA_PATH: stableTestProfile,
