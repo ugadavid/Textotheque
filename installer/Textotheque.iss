@@ -36,7 +36,7 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
 WelcomeLabel1=Bienvenue dans Textothèque
-WelcomeLabel2=Écrire et retrouver ses textes.%n%nCet assistant va installer Textothèque sur votre ordinateur.%n%nPour continuer, cliquez sur Suivant.
+WelcomeLabel2=Écrire et retrouver ses textes.%n%nCet assistant va installer Textothèque sur votre ordinateur.
 FinishedHeadingLabel=Fin de l’installation de Textothèque
 FinishedLabel=Textothèque est installée.
 ClickFinish=Cliquez sur Terminer pour fermer l’assistant.
