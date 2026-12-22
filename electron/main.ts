@@ -832,7 +832,7 @@ async function runConcurrentRuntimeCheck(): Promise<void> {
   if (!testUserDataPath || !process.env.TEXTOTHEQUE_DB_PATH || !process.env.TEXTOTHEQUE_LIBRARY_HISTORY_PATH || !reportPath || !releasePath) {
     throw new Error('Le test simultane exige tous les chemins temporaires controles.');
   }
-  await createWindow(false);
+  await createWindow(process.argv.includes('--textotheque-show-test-window'));
   if (!mainWindow) throw new Error('La fenetre du test simultane n a pas ete creee.');
   const titleAfterLoad = mainWindow.getTitle();
   const titleUpdated = new Promise<void>(resolve => mainWindow!.once('page-title-updated', () => resolve()));

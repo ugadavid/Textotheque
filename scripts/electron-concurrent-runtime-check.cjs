@@ -56,10 +56,13 @@ async function waitFor(predicate, label, timeout = 20000) {
       try { return (await fetch('http://127.0.0.1:5173')).ok; } catch { return false; }
     }, 'Vite 5173');
 
-    stableProcess = spawn(stableExecutable, ['--textotheque-check-concurrent-runtime'], {
+    const args = ['--textotheque-check-concurrent-runtime'];
+    const visible = process.argv.includes('--show');
+    if (visible) args.push('--textotheque-show-test-window');
+    stableProcess = spawn(stableExecutable, args, {
       cwd: tempDirectory, env: envFor(stable), stdio: 'ignore', windowsHide: true,
     });
-    devProcess = spawn(electronPath, [root, '--textotheque-check-concurrent-runtime'], {
+    devProcess = spawn(electronPath, [root, ...args], {
       cwd: root, env: envFor(dev), stdio: 'ignore', windowsHide: true,
     });
     await waitFor(() => fs.existsSync(stable.report) && fs.existsSync(dev.report), 'rapports des deux runtimes');
@@ -83,6 +86,7 @@ async function waitFor(predicate, label, timeout = 20000) {
     assert(stableReport.preload && devReport.preload);
     assert(fs.existsSync(stable.database) && fs.existsSync(dev.database));
     console.log(`concurrent runtimes ok: STABLE pid=${stableProcess.pid}, DEV pid=${devProcess.pid}, profiles distincts`);
+    if (visible) await wait(15000);
     fs.writeFileSync(stable.release, 'ok');
     fs.writeFileSync(dev.release, 'ok');
     await Promise.all([

@@ -58,6 +58,8 @@ Si le schéma, les migrations ou les dépendances natives évoluent, ajouter les
 
 ### Si l’icône change
 
+Lancer `python scripts/check-windows-icon.py` seul pour vérifier les 29 empreintes du [kit Noisette](../installer/Noisette/Lisez-moi.md), le portrait, l’ICO canonique et ses dix PNG. Après fabrication, `npm.cmd run test:concurrent-runtime -- --show` affiche pendant 15 secondes les deux fenêtres sur profils fictifs. Elles partagent un AppUserModelID et Windows peut regrouper leurs boutons.
+
 Dans `forge.config.cjs`, vérifier l’ICO de l’EXE et du Setup, la ressource de fenêtre et l’URL Squirrel immuable. Comparer les octets servis à l’ICO canonique, puis refaire toute la fabrication pour réembarquer les images. Comparer les ressources PE du Setup, de l’EXE packagé et, sur la fixture autorisée, du lanceur et de l’EXE installé. Exemple depuis la racine, pour le package x64 :
 
 ```powershell

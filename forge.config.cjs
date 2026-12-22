@@ -33,7 +33,7 @@ module.exports = {
         exe: 'Textotheque.exe',
         setupExe: 'Textotheque Setup.exe',
         setupIcon: windowsIcon,
-        iconUrl: 'https://raw.githubusercontent.com/ugadavid/Textotheque/c531bfbd297f15aa22d08b6f7823e2e2b6fc18e1/assets/branding/textotheque.ico',
+        iconUrl: 'https://raw.githubusercontent.com/ugadavid/Textotheque/8c58e6f07fe08fe00a3b0f0754061020c3bb96e7/installer/Noisette/Windows/Textotheque.ico',
         noMsi: true,
       },
     },

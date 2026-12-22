@@ -1,6 +1,7 @@
 """Compare the first Windows icon group in each EXE with the canonical ICO."""
 import argparse
 import ctypes
+import hashlib
 from ctypes import wintypes as w
 from pathlib import Path
 import struct
@@ -15,6 +16,33 @@ def ico_images(data):
         size, offset = struct.unpack_from("<II", data, 6 + 16*i + 8)
         images.append(data[offset:offset + size])
     return images
+
+
+def check_branding(root):
+    kit = root / "installer/Noisette"
+    manifest = (kit / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+    if len(manifest) != 29:
+        raise ValueError("Incomplete Noisette manifest")
+    for line in manifest:
+        digest, name = line.split("  ", 1)
+        if hashlib.sha256((kit / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"Noisette checksum mismatch: {name}")
+    branding = root / "assets/branding"
+    ico = (branding / "textotheque.ico").read_bytes()
+    if ico != (kit / "Windows/Textotheque.ico").read_bytes():
+        raise ValueError("Canonical ICO differs from Noisette")
+    if (branding / "textotheque-icon.png").read_bytes() != (kit / "Sources/Noisette.png").read_bytes():
+        raise ValueError("Canonical portrait differs from Noisette")
+    expected = []
+    for size in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256):
+        image = (kit / f"Windows/Noisette-{size}.png").read_bytes()
+        if struct.unpack_from(">IIBB", image, 16) != (size, size, 8, 6):
+            raise ValueError(f"Expected RGBA PNG at {size}px")
+        expected.append(image)
+    if sorted(ico_images(ico)) != sorted(expected):
+        raise ValueError("ICO images differ from Noisette PNGs")
+    print("Noisette: 29 checksums, canonical portrait and 10 ICO images OK")
+    return expected
 
 
 def first_icon_group(exe):
@@ -57,9 +85,9 @@ def first_icon_group(exe):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("executables", nargs="+", type=Path)
+    parser.add_argument("executables", nargs="*", type=Path)
     args = parser.parse_args()
-    expected = ico_images((Path(__file__).resolve().parents[1] / "assets/branding/textotheque.ico").read_bytes())
+    expected = check_branding(Path(__file__).resolve().parents[1])
     for exe in args.executables:
         actual = first_icon_group(exe)
         if sorted(actual) != sorted(expected):

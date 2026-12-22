@@ -26,7 +26,7 @@ Les deux originaux sont les rendus PNG du choix B de `Textotheque-Mascottes.html
 
 ## Préparation de la livraison Windows
 
-Le kit est déposé pour une intégration ultérieure. La version 0.1.31 utilise encore Electron Forge et Squirrel avec les icônes de `assets/branding`. Le présent dépôt ne modifie ni l’application ni sa fabrication. Voir la [distribution Windows](../../docs/DISTRIBUTION_WINDOWS.md) et le [runbook](../../docs/RELEASE_WINDOWS_RUNBOOK.md), en particulier l’icône de désinstallation et la mise à jour d’une installation existante.
+Depuis la 0.1.32, le portrait et l’ICO alimentent `assets/branding`, Forge et Squirrel. L’aide utilise directement le PNG Windows de 64 px. L’assistant reste à intégrer lors de la transition vers Inno Setup. Voir la [distribution Windows](../../docs/DISTRIBUTION_WINDOWS.md) et le [runbook](../../docs/RELEASE_WINDOWS_RUNBOOK.md).
 
 Si Inno Setup est retenu, depuis un script dans `installer`, utiliser `Noisette\Windows\Textotheque.ico` pour `SetupIconFile`, `Noisette\Assistant\Cachette-*.png` pour `WizardImageFile` et `Noisette\Assistant\Noisette-*.png` pour `WizardSmallImageFile`. Garder l’accueil et la fin visibles. Laisser les maquettes, les sources et le manifeste de contrôle hors du programme installé.
 

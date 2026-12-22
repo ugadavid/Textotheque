@@ -129,7 +129,7 @@ export default function HelpDialog({ blocked }: { blocked: boolean }) {
       event.stopPropagation();
       if (event.key === 'Escape') { event.preventDefault(); setRequest(null); }
     }}>
-    <header><img src={new URL('../../assets/branding/textotheque.ico', import.meta.url).href} alt="" width="34" height="34" />
+    <header><img src={new URL('../../installer/Noisette/Windows/Noisette-64.png', import.meta.url).href} alt="" width="34" height="34" />
       <h1 id="help-title">Aide de Textothèque</h1>
       <button type="button" className="secondary-button" aria-label="Fermer l’aide" onClick={() => setRequest(null)}>×</button>
     </header>

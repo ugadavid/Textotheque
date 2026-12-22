@@ -44,8 +44,29 @@ async function checkHelp(win) {
   async function ready() {
     await wait("document.querySelector('.library-name')?.textContent.includes('fixture.sqlite')", 'Bibliothèque fictive');
   }
+  async function checkVersion() {
+    await open(2,'version');
+    const version = require('../package.json').version;
+    assert.equal(await read("document.querySelector('#help-content h2').textContent"), 'Textothèque ' + version);
+    const { releaseDate } = require('tsx/cjs/api').require('../src/app-release.ts', __filename);
+    const frenchDate = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long', timeZone:'UTC'}).format(new Date(releaseDate));
+    assert.equal(await read("document.querySelector('time').textContent"), frenchDate);
+    assert.ok(await read("document.querySelector('#help-content').textContent.includes('Schéma de bibliothèque6')"));
+  }
   win.focus();
   await ready();
+  if (process.argv.includes('--restart')) {
+    assert.equal(await read("document.documentElement.dataset.theme"), 'dark');
+    await read("document.querySelector('.todo-toolbar-button').click()");
+    await wait(editor, 'Texte rouvert');
+    assert.equal(await read(editor + '.value'), 'Une ligne fictive');
+    await pressF1();
+    await checkVersion();
+    key('Escape');
+    await closed();
+    console.log('Relance OK : préférence, contenu, version, date et schéma.');
+    return;
+  }
   assert.equal(help().label, 'Aide');
   assert.deepEqual(help().submenu.items.map(item => item.label), ['Présentation de Textothèque…','Raccourcis clavier…','Version…','Outils et composants…']);
   assert.equal(help().submenu.items[0].accelerator, 'F1');
@@ -75,6 +96,8 @@ async function checkHelp(win) {
   const baseline = await read('window.textotheque.listDocuments()');
   assert.ok(await read('document.activeElement === ' + editor));
   await pressF1();
+  await wait("document.querySelector('.help-dialog img')?.naturalWidth === 64", 'Portrait chargé');
+  assert.deepEqual(await read("Array.from(document.querySelectorAll('.help-dialog header img'), i => [i.width,i.height])"), [[34,34]]);
   await read("window.firstHelp = document.querySelector('.help-dialog')");
   assert.ok(await read("document.querySelector('#help-content').textContent.includes('hors ligne')"));
   await capture('clair');
@@ -82,13 +105,8 @@ async function checkHelp(win) {
   const chords = await read("Array.from(document.querySelectorAll('.help-list kbd'), e => e.textContent)");
   for (const chord of [...accelerators,'Ctrl + clic gauche','Ctrl+N','Ctrl+S','F2','Tab','Ctrl+↑ / Ctrl+↓','Entrée / Maj+Entrée','Échap']) assert.ok(chords.includes(chord),chord);
   assert.ok(await read("document.querySelector('#help-content').scrollHeight > document.querySelector('#help-content').clientHeight"));
-  await open(2,'version');
-  const version = require('../package.json').version;
-  assert.equal(await read("document.querySelector('#help-content h2').textContent"), 'Textothèque ' + version);
-  const { releaseDate } = require('tsx/cjs/api').require('../src/app-release.ts', __filename);
-  const frenchDate = new Intl.DateTimeFormat('fr-FR', {dateStyle:'long', timeZone:'UTC'}).format(new Date(releaseDate));
-  assert.equal(await read("document.querySelector('time').textContent"), frenchDate);
-  assert.ok(await read("document.querySelector('#help-content').textContent.includes('Schéma de bibliothèque6')"));
+  await checkVersion();
+  await capture('version');
   await open(3,'tools');
   const content = await read("document.querySelector('#help-content').textContent");
   for (const [label,pkg] of Object.entries({Electron:'electron',React:'react',TypeScript:'typescript',Vite:'vite','better-sqlite3':'better-sqlite3','Electron Forge':'@electron-forge/cli','Squirrel.WindowsMaker ':'@electron-forge/maker-squirrel'})) {
@@ -141,7 +159,7 @@ async function checkHelp(win) {
   await win.loadFile(path.resolve('dist','index.html'));
   await ready();
   await open(3,'tools');
-  await wait("document.querySelector('.help-dialog img').naturalWidth > 0", 'Icône locale chargée');
+  await wait("document.querySelector('.help-dialog img').naturalWidth === 64", 'Icône locale chargée');
   assert.deepEqual(network,[]);
   key('Escape');
   await closed();
@@ -163,12 +181,14 @@ async function run() {
   const server = await preview({preview:{port:5173,strictPort:true}});
   const temp = createTestTempDirectory('help');
   try {
-    const child = spawn(require('electron'), [__filename,'--fixture','--user-data-dir=' + temp,...process.argv.slice(2)], {
-      stdio:'inherit', timeout:45000, env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(temp,'fixture.sqlite'),
-        TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(temp,'history.json')},
-    });
-    const code = await new Promise((resolve,reject) => { child.once('error',reject); child.once('close',resolve); });
-    assert.equal(code,0);
+    for (const phase of ['--initial','--restart']) {
+      const child = spawn(require('electron'), [__filename,'--fixture',phase,'--user-data-dir=' + temp,...process.argv.slice(2)], {
+        stdio:'inherit', timeout:45000, env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(temp,'fixture.sqlite'),
+          TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(temp,'history.json')},
+      });
+      const code = await new Promise((resolve,reject) => { child.once('error',reject); child.once('close',resolve); });
+      assert.equal(code,0);
+    }
   } finally { await server.close(); removeTestTempDirectory(temp); }
 }
 (process.argv.includes('--fixture') ? fixture() : run()).catch(error => { console.error(error); process.exitCode = 1; });
