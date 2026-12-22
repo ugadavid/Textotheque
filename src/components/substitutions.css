@@ -1,6 +1,9 @@
 .substitutions {
   width: min(880px, 94vw);
   height: min(640px, 94vh);
+  max-width: 100vw;
+  max-height: 100vh;
+  overflow: hidden;
   padding: 18px 22px;
   background: var(--surface);
   color: var(--text);
@@ -12,7 +15,7 @@
 .substitutions :is(header, footer, .rule-form > div) { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .substitutions h1 { margin: 0; font-size: 1.3rem; }
 .substitutions p { margin: 0; color: var(--text-secondary); }
-.substitutions fieldset { display: grid; grid-template-columns: 35% 1fr; gap: 22px; border: 0; margin: 4px 0; padding: 0; flex: 1; min-height: 0; }
+.substitutions fieldset { display: grid; grid-template-columns: 35% 1fr; gap: 22px; border: 0; margin: 4px 0; padding: 0; flex: 1; min-height: 0; min-width: 0; }
 .substitutions :is(button,input[type=text],select,textarea) {
   border-radius: 6px; border: 1px solid var(--border-control); background: var(--surface); color: inherit;
   font: inherit; padding: 6px 10px;
@@ -28,10 +31,28 @@
 .rule-list span { grid-column: 1 / -1; color: var(--text-secondary); }
 .rule-form > div label { flex: 1; min-width: 0; }
 .rule-form :is(input[type=text],textarea,select) { display: block; width: 100%; margin-top: 4px; }
-.rule-form textarea { resize: vertical; }
+.rule-form textarea { resize: vertical; height: calc(98px + var(--model-growth, 0px)); }
 .rule-form pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
 .substitutions footer { border-top: 1px solid var(--border); padding-top: 12px; }
 .substitutions footer small { margin-right: auto; }
 .substitutions footer button:last-child:enabled { color: var(--on-action); background: var(--accent); }
 .substitutions [role=alert], .substitutions [role=status] { color: var(--danger); }
 .substitution-warning { position: fixed; top: 50px; left: 30%; z-index: 20; color: var(--danger); background: var(--surface); }
+
+.substitutions header, .substitutions [data-edge] { user-select: none; touch-action: none; }
+.substitutions header { cursor: move; }
+.substitutions header button { cursor: pointer; }
+.substitutions [data-edge] { position: absolute; }
+.substitutions [data-edge=n], .substitutions [data-edge=s] { left: 14px; right: 14px; height: 6px; }
+.substitutions [data-edge=e], .substitutions [data-edge=w] { top: 14px; bottom: 14px; width: 6px; }
+.substitutions [data-edge^=n] { top: 0; }
+.substitutions [data-edge^=s] { bottom: 0; }
+.substitutions [data-edge$=w] { left: 0; }
+.substitutions [data-edge$=e] { right: 0; }
+.substitutions :is([data-edge=ne],[data-edge=nw],[data-edge=se],[data-edge=sw]) { width: 14px; height: 14px; }
+.substitutions [data-edge=se] {
+  width: 20px;
+  height: 20px;
+  background: repeating-linear-gradient(135deg, transparent 0 2px, var(--text-muted) 2px 3px, transparent 3px 4px) center / 14px 14px no-repeat;
+  mask-image: linear-gradient(135deg, transparent 50%, black 50%);
+}

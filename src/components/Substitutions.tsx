@@ -1,3 +1,4 @@
+import { attachSubstitutionPanel } from '../services/substitution-panel';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { expand, positions, ruleErrors, validSettings, type Rule, type Settings } from '../../electron/substitutions';
 import './substitutions.css';
@@ -49,10 +50,12 @@ function Panel({title,state,close}: Omit<Props,'blocked'> & {close: () => void})
     const range = field && field.selectionStart !== null ?
       [field.selectionStart,field.selectionEnd!,field.selectionDirection!,field.scrollTop,field.scrollLeft] as const : null;
     element.showModal();
+    const detach = attachSubstitutionPanel(element);
     element.querySelector('.rule-list [aria-pressed=true]')?.scrollIntoView({block:'center'});
     const modal = (open: boolean) => void api.substitutionsModal(open).catch(() => api.diagnosticEvent('interface'));
     modal(true);
     return () => {
+      detach();
       element.close();
       modal(false);
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({preventScroll:true});
@@ -149,5 +152,7 @@ function Panel({title,state,close}: Omit<Props,'blocked'> & {close: () => void})
     <footer><small role="status">{error || (invalid >= 0 ? 'Corrigez les règles signalées avant de valider.' : '')}</small>
       <button disabled={saving} onClick={cancel}>Annuler</button>
       <button disabled={saving || !draft || invalid >= 0} onClick={save}>Valider</button></footer>
+    {['n','s','e','w','ne','nw','se','sw'].map(edge =>
+      <span key={edge} aria-hidden="true" data-edge={edge} style={{cursor:edge+'-resize'}} />)}
   </dialog>;
 }

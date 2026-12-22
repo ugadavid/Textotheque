@@ -60,16 +60,217 @@ async function check(win,db,gate) {
     await delay(80);
   };
   const capture=async name=>{
-    if(!process.argv.includes('--captures')) return;
+    if(!process.argv.includes('--captures') || name.startsWith('quick-')) return;
     await delay(160);
-    const dir=path.resolve('dist-electron/captures-069');
+    const dir=path.resolve('dist-electron/captures-069a');
     fs.mkdirSync(dir,{recursive:true});
-    fs.writeFileSync(path.join(dir,name+'.png'),(await wc.capturePage()).toPNG());
+    const image=await wc.capturePage();
+    fs.writeFileSync(path.join(dir,name+'.png'),image.toPNG());
+    if(name.startsWith('panneau-')) {
+      const old=require('electron').nativeImage.createFromPath(path.resolve('reports/069',name+'.png'));
+      assert.deepEqual(image.getSize(),old.getSize());
+      const a=image.toBitmap(), b=old.toBitmap(), stride=image.getSize().width;
+      const [x,y,w,h]=await js("(()=>{const r=q('.substitutions').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()");
+      assert.deepEqual([w,h],[880,640]);
+      let changed=0;
+      for(let j=Math.ceil(y);j<y+h-1;j++) for(let i=Math.ceil(x);i<x+w-1;i++) {
+        const offset=4*(j*stride+i);
+        if(a.readUInt32LE(offset)!==b.readUInt32LE(offset) && (i<x+w-22 || j<y+h-22)) changed++;
+      }
+      console.log(name,'pixels différents hors poignée',changed);
+    }
   };
   await js("window.q=s=>document.querySelector(s);window.a=()=>q('.content-editor');void 0");
   await wait("!!a()");
   await js('a().focus()');
   const settings=path.join(app.getPath('userData'),'substitutions.json');
+  if(process.argv.includes('--geometry')) {
+    const pref='textotheque:substitutions-panel:v1';
+    const stored=()=>js("localStorage.getItem('"+pref+"')");
+    const rect=(selector='.substitutions')=>js("(()=>{const {x,y,width,height}=q("+JSON.stringify(selector)+").getBoundingClientRect();return [x,y,width,height]})()");
+    const viewport=()=>js('[innerWidth,innerHeight]');
+    const mouse=(type,x,y,clickCount=1)=>wc.sendInputEvent({type,x:Math.round(x),y:Math.round(y),button:'left',modifiers:type==='mouseUp'?[]:['leftButtonDown'],clickCount});
+    const center=async selector=>{
+      const [x,y,w,h]=await rect(selector);
+      return [x+w/2,y+h/2];
+    };
+    const press=async (point,count=1)=>{
+      for(let i=1;i<=count;i++) {
+        mouse('mouseDown',...point,i);
+        mouse('mouseUp',...point,i);
+      }
+      await delay(80);
+    };
+    const drag=async ([x,y],dx,dy,interrupt=false)=>{
+      const old=await stored();
+      if(interrupt) await js("window.events=[]; for (const t of ['gotpointercapture','lostpointercapture']) document.addEventListener(t,e=>events.push([t,e.pointerId]),{once:true});void 0");
+      mouse('mouseDown',x,y);
+      mouse('mouseMove',x+dx/2,y+dy/2);
+      mouse('mouseMove',x+dx,y+dy);
+      await delay(45);
+      assert.equal(await stored(),old);
+      if(interrupt){
+        assert.notDeepEqual(await rect(),initial);
+        await js("q('.substitutions header').releasePointerCapture(events[0][1])");
+        mouse('mouseMove',x+dx+5,y+dy);
+        await delay(40);
+      }
+      mouse('mouseUp',x+dx,y+dy);
+      await delay(55);
+      if(interrupt) assert.deepEqual(await js("events.map(([type])=>type)"),['gotpointercapture','lostpointercapture']);
+    };
+    const initialSize=async()=>{
+      const [w,h]=await viewport(), [x,y,width,height]=await rect();
+      assert.ok(Math.abs(width-Math.min(880,w*.94))<1 && Math.abs(height-Math.min(640,h*.94))<1);
+      assert.ok(Math.abs(2*x+width-w)<1 && Math.abs(2*y+height-h)<1);
+    };
+    const accessible=async()=>{
+      const [w,h]=await viewport();
+      for(const selector of ['.substitutions','.substitutions header button','.substitutions footer button','.substitutions footer button:last-child']){
+        const [x,y,width,height]=await rect(selector);
+        assert.ok(x>=0 && y>=0 && x+width<=w && y+height<=h,selector);
+        if(selector!=='.substitutions') assert.ok(await js("(()=>{const b=q('"+selector+"'),r=b.getBoundingClientRect();return b===document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)})()"));
+      }
+    };
+    const title='.substitutions h1', field='.rule-form textarea';
+    const rules=()=>fs.readFileSync(settings,'utf8');
+    const before=rules();
+    const modelRange=()=>js("[q('.rule-form textarea').selectionStart,q('.rule-form textarea').selectionEnd,q('.rule-form textarea').selectionDirection]");
+    const size=async(w,h)=>{win.setSize(w,h); await delay(180);};
+    await size(1440,940);
+    await js("a().focus();a().setSelectionRange(2700,2710,'backward');a().scrollTop=4000");
+    const docState=()=>js("[a().value,a().selectionStart,a().selectionEnd,a().selectionDirection,a().scrollTop]");
+    const state=await docState();
+    await panel();
+    if(process.argv.includes('--restore')){
+      assert.deepEqual(await rect(),JSON.parse(fs.readFileSync(path.join(path.dirname(file),'expected.json'))));
+      await press(await center(title),2);
+      await initialSize();
+      assert.equal(await stored(),null);
+      await key('Escape',[]);
+      assert.equal(before,rules());
+      console.log('Relance personnalisée et double-clic OK');
+      return;
+    }
+    await initialSize();
+    assert.equal(await stored(),null);
+    if(process.argv.includes('--reset')){
+      await key('Escape',[]);
+      await js("localStorage.setItem('"+pref+"','{')");
+      await panel(); await initialSize();
+      await js("window.originalSet=Storage.prototype.setItem;Storage.prototype.setItem=()=>{throw Error()};void 0");
+      await drag(await center(title),30,10);
+      await set(field,'Essai');
+      await press(await center('.substitutions footer button'));
+      assert.equal(await stored(),'{');
+      assert.equal(before,rules());
+      await js("Storage.prototype.setItem=window.originalSet;void 0");
+      await panel(); await initialSize();
+      await validate();
+      assert.equal(before,rules());
+      console.log('Réinitialisation durable, lecture invalide et refus de stockage OK');
+      return;
+    }
+    await size(980,640);
+    await initialSize();
+    await accessible();
+    await size(1440,940);
+    const initial=await rect();
+    const [x,y,w,h]=initial;
+    const draft='Atelier de Noisette\nCarnet du {date} à {heure}\n\nÀ préparer\n• Relire le carnet\n• Choisir une promenade\n• Compter les noisettes\n\nObservations\n';
+    await set(field,draft);
+    await press([(await rect(field))[0]+35,(await rect(field))[1]+16],2);
+    assert.ok((await modelRange())[1]>(await modelRange())[0]);
+    await js("q('.rule-form textarea').setSelectionRange(11,19,'backward')");
+    const selection=await modelRange();
+    await drag(await center(title),60,25,true);
+    assert.deepEqual(await rect(),initial);
+    await drag(await center(title),-100,-50);
+    assert.deepEqual(await rect(),[x-100,y-50,w,h]);
+    assert.ok(await js("!getSelection().toString().includes('Substitutions')"));
+    await drag(await center('.substitutions header'),100,50);
+    assert.deepEqual(await rect(),initial);
+    for(const edge of ['n','ne','e','se','s','sw','w','nw']){
+      const west=edge.includes('w'),north=edge.includes('n');
+      const dx=west?-20:edge.includes('e')?20:0, dy=north?-16:edge.includes('s')?16:0;
+      const point=[dx?x+(west?3:w-4):x+w/2,dy?y+(north?3:h-4):y+h/2];
+      await drag(point,dx,dy);
+      assert.deepEqual(await rect(),[x+Math.min(dx,0),y+Math.min(dy,0),w+Math.abs(dx),h+Math.abs(dy)],edge);
+      await press(await center(title),2);
+      assert.deepEqual(await rect(),initial);
+      assert.deepEqual(await modelRange(),selection);
+      assert.equal(await stored(),null);
+    }
+    console.log('Huit directions, interruption, déplacements et sélection OK',initial);
+    const dimensions=()=>js("[q('.rule-list').clientHeight,q('.rule-form textarea').clientHeight,q('.rule-form').scrollHeight-q('.rule-form').clientHeight]");
+    const small=await dimensions();
+    await drag(await center(title),-180,-82);
+    const [left,top]=await rect();
+    await drag([left+w-8,top+h-8],230,172);
+    const large=await rect();
+    assert.deepEqual(large,[left,top,w+230,h+172]);
+    const big=await dimensions();
+    assert.ok(big[0]>small[0] && big[1]>small[1] && big[2]<small[2]);
+    console.log('Liste, modèle et dépassement du formulaire',small,big,large);
+    assert.deepEqual(await modelRange(),selection);
+    await click('.rule-form div:last-of-type button:first-child');
+    const edited=draft.slice(0,11)+'{titre}'+draft.slice(19);
+    assert.equal(await js("q('.rule-form textarea').value"),edited);
+    await js("q('.rule-form textarea').scrollTop=0");
+    await capture('agrandi-clair');
+    await press(await center('.substitutions footer button'));
+    assert.equal(before,rules());
+    assert.deepEqual(await docState(),state);
+    assert.ok(await js('document.activeElement===a()'));
+    Menu.getApplicationMenu().getMenuItemById('theme-dark').click();
+    await wait("document.documentElement.dataset.theme==='dark'");
+    await panel();
+    assert.deepEqual(await rect(),large);
+    await set(field,edited);
+    await js("q('.rule-form textarea').scrollTop=0");
+    await capture('agrandi-sombre');
+    const [fx,fy,fw,fh]=await rect(field);
+    await drag([fx+fw-6,fy+fh-6],0,25);
+    assert.ok((await rect(field))[3]>fh);
+    assert.deepEqual(await rect(),large);
+    await drag(await center(title),500,300);
+    const corner=await rect(), persisted=await stored();
+    await accessible();
+    await size(980,640);
+    await set(field,'{erreur}');
+    await accessible();
+    assert.equal(await stored(),persisted);
+    await capture('minimum');
+    await size(1440,940);
+    assert.deepEqual(await rect(),corner);
+    await press(await center('.substitutions header button'));
+    assert.equal(before,rules());
+    await panel();
+    assert.deepEqual(await rect(),corner);
+    await drag([corner[0]+3,corner[1]+3],600,490);
+    assert.deepEqual((await rect()).slice(2),[720,480]);
+    await accessible();
+    await click('.substitutions section > button');
+    await set('.rule-form input[type=text]','ââ');
+    await set(field,'Â');
+    await drag(await center(title),-110,-85);
+    const chosen=await rect();
+    await validate();
+    const expected=JSON.parse(before);
+    expected.rules.push({trigger:'ââ',template:'Â',position:'anywhere',enabled:true});
+    assert.deepEqual(JSON.parse(rules()),expected);
+    assert.deepEqual(await docState(),state);
+    assert.ok(await js('document.activeElement===a()'));
+    assert.equal(body(1),source);
+    await type('ââ');
+    assert.equal(await value(),source.slice(0,2700)+'Â'+source.slice(2710));
+    await key('Z');
+    assert.ok((await value()).includes('ââ'));
+    await key('S'); await saved();
+    fs.writeFileSync(path.join(path.dirname(file),'expected.json'),JSON.stringify(chosen));
+    console.log('Poignée, réduction, retour, ×, Annuler, Valider, règle et document OK',chosen);
+    return;
+  }
   if(process.argv.includes('--profile')) {
     if(process.argv.includes('--broken')) {
       await wait("!!q('.substitution-warning')");
@@ -310,12 +511,19 @@ async function check(win,db,gate) {
 async function fixture() {
   const {app,ipcMain}=require('electron');
   app.setPath('appData',path.dirname(file));
-  if(!process.argv.includes('--again') && !process.argv.includes('--broken')) {
+  if(!['--again','--broken','--restore','--reset'].some(flag=>process.argv.includes(flag))) {
     const {createTextothequeDatabase}=await import('../dist-electron/database.js');
     const seed=createTextothequeDatabase(file);
     const doc=seed.createDocument();
     seed.updateDocument(doc.id,{title:'Voyage',content:source,notes:'',favorite:false,status:'active',folder_id:null});
     seed.close();
+    if(process.argv.includes('--geometry')) {
+      const {defaults}=await import('../dist-electron/substitutions.js');
+      const dir=path.join(path.dirname(file),'Textotheque-Dev');
+      fs.mkdirSync(dir,{recursive:true});
+      const extra=Array.from({length:18},(_,i)=>({trigger:'note'+(i+1),template:'Carnet '+(i+1)+' du {date}',position:'line',enabled:true}));
+      fs.writeFileSync(path.join(dir,'substitutions.json'),JSON.stringify({...defaults,rules:[...defaults.rules,...extra]}));
+    }
   }
   const register=ipcMain.handle, gate={};
   ipcMain.handle=function(channel,handler) {
@@ -340,8 +548,10 @@ async function run(){
   const server=await (await import('vite')).preview({preview:{port:5173,strictPort:true}});
   const root=createTestTempDirectory('substitutions');
   try {
-    for(const flags of [process.argv.slice(2),['--again'],['--profile'],['--profile','--broken']]) {
-      const profile=flags.includes('--profile')?path.join(root,'second'):root;
+    const scenarios=[['--geometry',...process.argv.slice(2)],['--geometry','--restore'],['--geometry','--reset']];
+    if(!process.argv.includes('--geometry-only')) scenarios.push(process.argv.slice(2),['--again'],['--profile'],['--profile','--broken']);
+    for(const flags of scenarios) {
+      const profile=flags.includes('--geometry')?path.join(root,'geometry'):flags.includes('--profile')?path.join(root,'second'):root;
       if(flags.includes('--broken')) fs.writeFileSync(path.join(profile,'Textotheque-Dev','substitutions.json'),'{');
       fs.mkdirSync(profile,{recursive:true});
       const child=spawn(require('electron'),[__filename,'--fixture','--user-data-dir='+profile,...flags],{
