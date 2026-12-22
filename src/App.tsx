@@ -11,6 +11,7 @@ import {
 import type { DocumentFindHandle } from './components/DocumentFind';
 import { useLineNumbers } from './services/line-numbers';
 import EditorPane from './components/EditorPane';
+import DiagnosticDialog from './components/DiagnosticDialog';
 import HelpDialog from './components/HelpDialog';
 import Calculator from './components/Calculator';
 import CharacterPalette from './components/CharacterPalette';
@@ -305,7 +306,6 @@ export default function App() {
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorContextRef = useRef(0);
   const nextSaveRequestRef = useRef(0);
-  const inFlightSaveRequestsRef = useRef(new Set<number>());
   const latestDraftRef = useRef<DocumentSaveSnapshot | null>(null);
   const latestTextExportRef = useRef<TextExportDraft | null>(null);
   const restoreHiddenNavigationAfterSearchRef = useRef(false);
@@ -422,7 +422,7 @@ export default function App() {
     (modifiedFilter.period !== 'custom' || Boolean(modifiedFilter.from || modifiedFilter.to));
   const isDirty = Boolean(
     selectedDocument &&
-      (title !== titleForEditing(selectedDocument.title) ||
+      (saveState === 'saving' || title !== titleForEditing(selectedDocument.title) ||
         content !== selectedDocument.content ||
         notes !== selectedDocument.notes ||
         status !== selectedDocument.status ||
@@ -766,7 +766,7 @@ export default function App() {
 
   function markDirty() {
     if (selectedDocument) {
-      setSaveState('dirty');
+      setSaveState(current => current === 'error' || current === 'saving' ? current : 'dirty');
     }
   }
 
@@ -1058,31 +1058,29 @@ export default function App() {
 
   async function persistCurrentDocument(snapshot: DocumentSaveSnapshot) {
     const requestId = ++nextSaveRequestRef.current;
-    inFlightSaveRequestsRef.current.add(requestId);
     setSaveState('saving');
     setError(null);
 
     let saved: TextDocument;
     try {
       saved = await saveDocument(snapshot.documentId, snapshot.input, snapshot.libraryPath);
+      if (saved.id !== snapshot.documentId || saved.deleted_at != null || !sameDocumentInput(
+        { ...snapshot.input, title: snapshot.input.title.trim() }, { ...saved, favorite: saved.favorite === 1 }
+      )) throw new Error('Réponse de sauvegarde non conforme. Brouillon conservé.');
     } catch (saveError: unknown) {
-      inFlightSaveRequestsRef.current.delete(requestId);
-      if (!snapshotStillTargetsCurrentContext(snapshot)) return;
-      const newerRequestIsRunning = [...inFlightSaveRequestsRef.current].some((candidate) => candidate > requestId);
-      if (newerRequestIsRunning) return;
+      if (!snapshotStillTargetsCurrentContext(snapshot) || requestId !== nextSaveRequestRef.current) return;
       setSaveState('error');
       showOperationError(
         'save-document',
         saveError,
         snapshot.input.folder_id !== snapshot.persistedFolderId
-          ? 'Impossible d affecter ce document a ce dossier.'
-          : 'Impossible de sauvegarder le document.'
+          ? 'Impossible d’affecter ce document à ce dossier. Vérifiez le dossier puis réessayez avec Ctrl+S.'
+          : 'Impossible de sauvegarder le document. Vérifiez le brouillon puis réessayez avec Ctrl+S.'
       );
       return;
     }
 
-    inFlightSaveRequestsRef.current.delete(requestId);
-    if (!snapshotStillTargetsCurrentContext(snapshot)) return;
+    if (!snapshotStillTargetsCurrentContext(snapshot) || requestId !== nextSaveRequestRef.current) return;
 
     setSelectedDocument(saved);
     setDocuments((current) => current.map((document) => document.id === saved.id ? saved : document));
@@ -1090,7 +1088,7 @@ export default function App() {
 
     const currentDraft = latestDraftRef.current;
     const currentMatchesSnapshot = Boolean(currentDraft && sameDocumentInput(currentDraft.input, snapshot.input));
-    const newerRequestIsRunning = [...inFlightSaveRequestsRef.current].some((candidate) => candidate > requestId);
+    if (currentMatchesSnapshot) setTitle(titleForEditing(saved.title));
 
     if (currentMatchesSnapshot && (documentView === 'folder' || documentView === 'unfiled')) {
       if (saved.folder_id === null) {
@@ -1102,7 +1100,7 @@ export default function App() {
       }
     }
 
-    setSaveState(newerRequestIsRunning ? 'saving' : currentMatchesSnapshot ? 'saved' : 'dirty');
+    setSaveState(currentMatchesSnapshot ? 'saved' : 'dirty');
   }
 
   async function handleSave() {
@@ -2147,6 +2145,7 @@ export default function App() {
           }}
         /> : null}
       </main>
+      <DiagnosticDialog blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
       <HelpDialog blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
       <Calculator blocked={Boolean(confirmDialog || savedSearchNameDialog || libraryOpenState !== 'idle')}
         editable={Boolean(selectedDocument && !selectedDocumentIsDeleted && !listVisible)}

@@ -24,7 +24,7 @@ const saveLabels = {
   idle: 'Pret',
   dirty: 'Modifie',
   saving: 'Sauvegarde...',
-  saved: 'Sauvegarde',
+  saved: 'Sauvegardé',
   error: 'Erreur',
 };
 

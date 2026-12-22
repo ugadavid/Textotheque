@@ -30,5 +30,8 @@ export function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function logRendererError(operation: string, error: unknown): void {
-  console.error(`[Renderer ${operation}]`, error);
+  if (error instanceof Error && error.message.includes('L\'operation IPC ')) return;
+  const action = operation === 'save-document' ? 'save-response' :
+    /^(read|persist|set)-/.test(operation) ? 'preferences' : 'interface';
+  window.textotheque?.diagnosticEvent?.(action);
 }

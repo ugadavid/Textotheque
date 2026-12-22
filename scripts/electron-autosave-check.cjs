@@ -34,7 +34,7 @@ function persistDocument(id, input) {
 app.whenReady().then(async () => {
   ipcMain.handle('library:get-info', () => ({ ...libraryInfo }));
   ipcMain.handle('saved-searches:list', () => []);
-  for (const channel of ['view:set-theme', 'view:set-explorer-order', 'search:set-menu-state', 'edit:set-target']) {
+  for (const channel of ['view:set-line-numbers', 'view:set-theme', 'view:set-explorer-order', 'search:set-menu-state', 'edit:set-target']) {
     ipcMain.handle(channel, () => undefined);
   }
   ipcMain.handle('file:set-export-available', () => undefined);
@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('library:open', (_event, candidatePath) => {
     libraryInfo = { ...libraryInfo, path: candidatePath, fileName: path.basename(candidatePath) };
-    documents = [{ id: 101, title: 'Document B', content: 'Bibliotheque B intacte', content_format: 'plain', status: 'active', favorite: 0, created_at: '2026-08-15T00:00:00.000Z', updated_at: '2026-08-15T00:00:00.000Z', last_opened_at: null, deleted_at: null, notes: '', folder_id: null }];
+    documents = [{ id: 1, title: 'Document B', content: 'Bibliotheque B intacte', content_format: 'plain', status: 'active', favorite: 0, created_at: '2026-08-15T00:00:00.000Z', updated_at: '2026-08-15T00:00:00.000Z', last_opened_at: null, deleted_at: null, notes: '', folder_id: null }];
     return { status: 'opened', inspection: null, library: { ...libraryInfo }, backupPath: null };
   });
   ipcMain.handle('documents:list', () => documents.filter((document) => !document.deleted_at).map(clone));
@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
     updateCalls.push(call);
     if (failNextUpdate) {
       failNextUpdate = false;
-      throw new Error('SQLITE_AUTOSAVE_FORCED C:\\private\\autosave.sqlite');
+      throw new Error('SQLITE_AUTOSAVE_FORCED');
     }
     if (delayNextUpdate) {
       delayNextUpdate = false;
@@ -274,7 +274,7 @@ app.whenReady().then(async () => {
     const raceResult = await window.webContents.executeJavaScript(`(async () => {
       ${setup}
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const staleReturnPreservedDirty = Boolean(document.querySelector('.title-dirty-marker')) && document.querySelector('.content-editor').value === 'Version B plus recente';
+      const staleReturnPreservedDirty = !document.querySelector('.status-bar').textContent.includes('Sauvegardé') && Boolean(document.querySelector('.title-dirty-marker')) && document.querySelector('.content-editor').value === 'Version B plus recente';
       await waitFor(() => !document.querySelector('.title-dirty-marker'), 'version B autosaved');
       const persisted = (await window.textotheque.listDocuments()).find((item) => item.id === 1).content;
       return { staleReturnPreservedDirty, visible: document.querySelector('.content-editor').value, persisted };
@@ -345,6 +345,13 @@ app.whenReady().then(async () => {
       dialog.querySelector('.danger-button').click();
       await waitFor(() => document.querySelector('.status-bar .library-name')?.textContent.includes('autosave-b.sqlite'), 'library B active');
     })()`);
+    await window.webContents.executeJavaScript(`(async () => {
+      ${setup}
+      document.querySelector('.nav-view-button').click();
+      const item = await waitFor(() => Array.from(document.querySelectorAll('.catalog-row')).find(e => e.textContent.includes('Document B')), 'document dans B');
+      item.click();
+      await waitFor(() => document.querySelector('.title-input')?.value === 'Document B', 'même identifiant dans B');
+    })()`);
     pendingUpdate.resolve();
     const librarySwitchResult = await window.webContents.executeJavaScript(`(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1800));
@@ -355,7 +362,7 @@ app.whenReady().then(async () => {
         count: document.querySelector('.status-bar')?.textContent ?? '',
       };
     })()`);
-    if (updateCalls.length !== librarySwitchCallCount || !librarySwitchResult.library.includes('autosave-b.sqlite') || librarySwitchResult.selected !== null || librarySwitchResult.error !== null || !librarySwitchResult.count.includes('1 document')) {
+    if (updateCalls.length !== librarySwitchCallCount || !librarySwitchResult.library.includes('autosave-b.sqlite') || librarySwitchResult.selected !== 'Document B' || documents[0].content !== 'Bibliotheque B intacte' || librarySwitchResult.error !== null || !librarySwitchResult.count.includes('1 document')) {
       throw new Error(`Autosave ancienne bibliotheque non neutralise: ${JSON.stringify(librarySwitchResult)}`);
     }
 

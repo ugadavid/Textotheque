@@ -22,6 +22,15 @@ import type { SearchMenuAction, SearchMenuState } from './search-menu.js';
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const api = {
+  onDiagnostic: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('diagnostic:open', listener);
+    return () => { ipcRenderer.removeListener('diagnostic:open', listener); };
+  },
+  diagnosticView: (cutoff?: number) => ipcRenderer.invoke('diagnostic:view', cutoff),
+  diagnosticFolder: () => ipcRenderer.invoke('diagnostic:folder'),
+  diagnosticModal: (open: boolean) => ipcRenderer.invoke('diagnostic:modal', open),
+  diagnosticEvent: (action: string) => ipcRenderer.send('diagnostic:renderer', action),
   onOpenHelp: (callback: (request: HelpRequest) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, request: HelpRequest) => callback(request);
     ipcRenderer.on('help:open', listener);

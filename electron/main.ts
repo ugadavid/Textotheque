@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { DiagnosticLog, failureCode } from './diagnostic.js';
 import type { HelpTab } from '../src/types/help.js';
 import type { EditAction, EditTarget } from '../src/types/edit-menu.js';
 import {
@@ -7,6 +9,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type OpenDialogOptions,
@@ -63,6 +66,15 @@ if (!electronSquirrelStartup) {
 let mainWindow: BrowserWindow | null = null;
 let libraryManager: ActiveLibraryManager | null = null;
 let libraryHistory: LibraryHistoryRegistry | null = null;
+const testDatabase = process.env.TEXTOTHEQUE_DB_PATH;
+const testRoot = testUserDataPath ?? (testDatabase && ipcErrorCheckRequested ? testDatabase :
+  testDatabase && (diagnosticMode || process.argv.includes('--fixture') ||
+    path.basename(path.dirname(testDatabase)).startsWith('textotheque-test-')) ? path.dirname(testDatabase) : undefined);
+const environment = testRoot ? 'TEST' : app.isPackaged ? 'STABLE' : 'DEV';
+const log = new DiagnosticLog(path.join(testRoot ?? process.env.LOCALAPPDATA ?? app.getPath('appData'),
+  'McSkys', 'Logs', 'Textotheque', environment), environment,
+  testRoot ? JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version : app.getVersion());
+let diagnosticOpen = false;
 let helpOpen = false;
 let closeApproved = false;
 let documentExportAvailable = false;
@@ -99,17 +111,43 @@ function registerIpcHandler<Args extends unknown[], Result>(
   channel: string,
   handler: (event: IpcMainInvokeEvent, ...args: Args) => Result | Promise<Result>
 ): void {
+  log.actions.add(channel);
   ipcMain.handle(channel, async (event, ...args: unknown[]) => {
     try {
       return await handler(event, ...(args as Args));
     } catch (error) {
-      console.error(`[IPC ${channel}]`, error);
-      throw new Error(`L'operation IPC ${channel} a echoue.`);
+      const code = failureCode(error);
+      if (channel !== 'documents:update' && !channel.startsWith('diagnostic:')) {
+        log.record('IPC', channel, 'exécution', code);
+      }
+      console.error(`[IPC ${channel}]`, code);
+      const failure = new Error(`L'operation IPC ${channel} a echoue.`);
+      failure.stack = failure.message;
+      throw failure;
     }
   });
 }
 
 function registerIpcHandlers(): void {
+  registerIpcHandler('diagnostic:view', (_event, cutoff?: number) => {
+    if (cutoff !== undefined && (!Number.isSafeInteger(cutoff) || Math.abs(cutoff - Date.now()) > 120000)) throw Error();
+    return log.view(cutoff);
+  });
+  registerIpcHandler('diagnostic:folder', async () => {
+    await fs.promises.mkdir(log.directory, {recursive:true});
+    return (await shell.openPath(log.directory)) === '';
+  });
+  registerIpcHandler('diagnostic:modal', (_event, open: boolean) => {
+    if (typeof open !== 'boolean') return;
+    diagnosticOpen = open;
+    refreshApplicationMenu();
+  });
+  ipcMain.on('diagnostic:renderer', (_event, action: unknown) => {
+    if (action === 'cancel-report') log.record('Interface', 'signalement', 'annulation', 'CANCELLED');
+    else if (action === 'save-response' || action === 'preferences' || action === 'interface') {
+      log.record('Interface', action, 'traitement', 'UNKNOWN');
+    }
+  });
   registerIpcHandler('help:set-open', (_event, open: boolean) => {
     if (typeof open !== 'boolean' || open === helpOpen) return;
     helpOpen = open;
@@ -292,11 +330,27 @@ function registerIpcHandlers(): void {
   );
   registerIpcHandler('documents:get', (_event, id: number) => getDatabase().getDocument(id));
   registerIpcHandler('documents:update', (_event, id: number, input: DocumentInput, expectedLibraryPath?: string) => {
-    const database = getDatabase();
-    if (expectedLibraryPath && !database.isCurrentLibraryPath(expectedLibraryPath)) {
-      throw new Error('Le contexte de bibliothèque de la sauvegarde a changé.');
+    const operation = randomUUID();
+    const start = Date.now();
+    let step = 'cible';
+    const progress = (next: string) => {
+      step = next;
+      log.record(next === 'cible' ? 'IPC' : 'SQLite', 'documents:update', step, 'PENDING', operation, start);
+    };
+    try {
+      log.record('Interface', 'documents:update', 'instantané reçu', 'PENDING', operation, start);
+      progress('cible');
+      const database = getDatabase();
+      if (expectedLibraryPath !== undefined && (!expectedLibraryPath || !database.isCurrentLibraryPath(expectedLibraryPath))) {
+        throw Object.assign(new Error(), {code:'WRONG_LIBRARY'});
+      }
+      const saved = database.updateDocument(id, input, progress);
+      log.record('SQLite', 'documents:update', 'commit', 'VERIFIED', operation, start);
+      return saved;
+    } catch (error) {
+      log.record(step === 'cible' ? 'IPC' : 'SQLite', 'documents:update', step, failureCode(error), operation, start);
+      throw error;
     }
-    return database.updateDocument(id, input);
   });
   registerIpcHandler('documents:mark-opened', (_event, id: number) => getDatabase().markOpened(id));
   registerIpcHandler('documents:trash', (_event, id: number) => getDatabase().trashDocument(id));
@@ -425,7 +479,8 @@ function refreshApplicationMenu(): void {
       submenu: [{ label: 'Caractères spéciaux…', accelerator: 'CommandOrControl+Shift+U',
         click: () => mainWindow?.webContents.send('tools:toggle-characters') },
         { label: 'Calculatrice…', accelerator: 'CommandOrControl+Shift+C',
-          click: () => mainWindow?.webContents.send('tools:open-calculator') }],
+          click: () => mainWindow?.webContents.send('tools:open-calculator') },
+        { label: 'Diagnostic…', click: () => mainWindow?.webContents.send('diagnostic:open') }],
     },
   ];
   const helpEntries: [HelpTab, string][] = [
@@ -442,6 +497,13 @@ function refreshApplicationMenu(): void {
     })),
   };
   // Removing background commands from the modal menu also suspends their native accelerators.
+  if (diagnosticOpen) {
+    const tools = template.find(entry => entry.label === 'Outils')!;
+    const diagnostic = (tools.submenu as MenuItemConstructorOptions[]).find(entry => entry.label === 'Diagnostic…')!;
+    Menu.setApplicationMenu(Menu.buildFromTemplate([...template, help].map(entry =>
+      entry === tools ? { label: 'Outils', submenu: [diagnostic] } : { label: entry.label, enabled: false, submenu: [] })));
+    return;
+  }
   const background = helpOpen ? template.map(({ label }) => ({ label, enabled: false, submenu: [] })) : template;
   Menu.setApplicationMenu(Menu.buildFromTemplate([...background, help]));
 }
@@ -467,7 +529,8 @@ async function createWindow(show = true): Promise<void> {
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
-    if (helpOpen) {
+    if (helpOpen || diagnosticOpen) {
+      diagnosticOpen = false;
       helpOpen = false;
       refreshApplicationMenu();
     }
@@ -677,6 +740,7 @@ if (electronSquirrelStartup) {
     return;
   }
 
+  void log.initialize();
   registerIpcHandlers();
   if (ipcErrorCheckRequested) {
     void runIpcErrorCheck().catch((error: unknown) => {
@@ -719,4 +783,9 @@ if (!electronSquirrelStartup) app.on('window-all-closed', () => {
 
 if (!electronSquirrelStartup) app.on('before-quit', () => {
   libraryManager?.close();
+});
+
+if (!electronSquirrelStartup) app.once('will-quit', event => {
+  event.preventDefault();
+  void Promise.race([log.flush(), new Promise(resolve => setTimeout(resolve, 350))]).then(() => app.quit());
 });

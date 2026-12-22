@@ -11,6 +11,11 @@ import type { FileMenuAction, TextExportDraft, TextExportResult } from './text-e
 declare global {
   interface Window {
     textotheque: {
+      onDiagnostic: (callback: () => void) => () => void;
+      diagnosticView: (cutoff?: number) => Promise<import('./diagnostic').DiagnosticView>;
+      diagnosticFolder: () => Promise<boolean>;
+      diagnosticModal: (open: boolean) => Promise<void>;
+      diagnosticEvent: (action: 'interface' | 'preferences' | 'cancel-report' | 'save-response') => void;
       onOpenHelp: (callback: (request: HelpRequest) => void) => () => void;
       setHelpOpen: (open: boolean) => Promise<void>;
       setLineNumbers: (visible: boolean) => Promise<void>;

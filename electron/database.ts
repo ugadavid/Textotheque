@@ -1622,39 +1622,48 @@ export class TextothequeDatabase {
     return getOrCreate();
   }
 
-  updateDocument(id: number, input: DocumentInput): TextDocument {
+  updateDocument(id: number, input: DocumentInput, progress?: (step: string) => void): TextDocument {
     const folderId = input.folder_id ?? null;
-    this.assertFolderExists(folderId, 'Impossible de mettre a jour le document');
-    const now = nowIso();
-    this.db
-      .prepare(
-        `UPDATE documents
-         SET title = @title,
-             content = @content,
-             notes = @notes,
-             status = @status,
-             favorite = @favorite,
-             folder_id = @folder_id,
-             content_format = 'plain',
-             updated_at = @now
-         WHERE id = @id`
-      )
-      .run({
-        id,
-        title: input.title.trim(),
-        content: input.content,
-        notes: input.notes,
-        status: input.status,
-        favorite: input.favorite ? 1 : 0,
-        folder_id: folderId,
-        now,
-      });
-
-    const document = this.getDocument(id);
-    if (!document) {
-      throw new Error('Le document a mettre a jour est introuvable.');
-    }
-    return document;
+    return this.db.transaction(() => {
+      this.assertFolderExists(folderId, 'Impossible de mettre a jour le document');
+      const now = nowIso();
+      progress?.('écriture');
+      const write = this.db
+        .prepare(
+          `UPDATE documents
+           SET title = @title,
+               content = @content,
+               notes = @notes,
+               status = @status,
+               favorite = @favorite,
+               folder_id = @folder_id,
+               content_format = 'plain',
+               updated_at = @now
+           WHERE id = @id AND deleted_at IS NULL`
+        )
+        .run({
+          id,
+          title: input.title.trim(),
+          content: input.content,
+          notes: input.notes,
+          status: input.status,
+          favorite: input.favorite ? 1 : 0,
+          folder_id: folderId,
+          now,
+        });
+      progress?.('relecture');
+      const document = this.getDocument(id);
+      if (!document || document.deleted_at !== null) {
+        throw Object.assign(new Error('Document indisponible.'), { code: 'UNAVAILABLE' });
+      }
+      if (write.changes !== 1 || document.id !== id || document.title !== input.title.trim() ||
+          document.content !== input.content || document.notes !== input.notes || document.status !== input.status ||
+          document.favorite !== Number(input.favorite) || document.folder_id !== folderId || document.content_format !== 'plain') {
+        throw Object.assign(new Error('Écart à la relecture.'), { code: 'MISMATCH' });
+      }
+      progress?.('validation');
+      return document;
+    })();
   }
 
   listFolders(): Folder[] {
