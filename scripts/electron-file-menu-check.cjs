@@ -66,6 +66,32 @@ async function check(win) {
     assert.deepEqual(items().map(e=>e.label),['Récents','Favoris','','Ouvrir le TODO','','Exporter en texte (.txt)…']);
     assert.equal(items()[3].accelerator,'CommandOrControl+Shift+T');
     assert.ok(items()[2].type==='separator' && items()[4].type==='separator');
+    if(process.argv.includes('--collisions')) {
+      const fixture=['Été','Été','Été — Atelier · #1','Été — Atelier · #1 · #1','Été','R&D 🚀','L'.repeat(80),'L'.repeat(81)];
+      await read(`(async()=>{const a=window.textotheque,lib=await a.getLibraryInfo(),folder=await a.createFolder(null);
+        await a.renameFolder(folder.id,'Atelier');
+        for(const title of ${JSON.stringify(fixture)}) {
+          const doc=await a.createDocument(folder.id);
+          await a.updateDocument(doc.id,{title,content:'Cible '+doc.id,notes:'',status:'active',favorite:true,folder_id:folder.id},lib.path);
+        }
+      })()`);
+      const expected=['Été — Atelier (document 1)','Été — Atelier · #2',fixture[2],fixture[3],
+        'Été — Atelier · #5','R&&D 🚀',...([7,8].map(id=>'L'.repeat(51)+'… — Atelier · #'+id))];
+      const dates = () => db.prepare('SELECT id,last_opened_at FROM documents ORDER BY id').all();
+      const before = dates();
+      await reload();
+      for(const i of [0,1]) assert.deepEqual(labels(i).sort(),[...expected].sort());
+      assert.deepEqual(dates(),before);
+      for(const i of [0,1]) {
+        for(const [index,label] of expected.entries()) {
+          await click(pick(i,label));
+          await active(index+1);
+          assert.equal(await read(editor+'.value'),row(index+1).content);
+        }
+      }
+      console.log('Homonymes, suffixes imbriqués, Unicode, esperluettes et 16 cibles OK');
+      return;
+    }
     if(restart) {
       assert.equal(labels(0)[0],'Note 10');
       assert.ok(labels(1).includes('Note 10'));
@@ -192,11 +218,15 @@ async function check(win) {
     const unchanged=row(1);
     await read(`${editor}.setSelectionRange(2,7,'backward')`);
     const draftPosition = await position();
+    const preference = () => read('localStorage.getItem('+JSON.stringify('textotheque:last-special:v1:'+file)+')');
+    const order = labels(0), lastRole = await preference();
     pick(1,'Note 10').click();
     await wait("!!document.querySelector('.confirm-dialog')");
     await read("document.querySelector('.confirm-dialog .secondary-button').click()");
     await until(async()=>(await events())[0].code==='DISCARDED','annulation');
     assert.deepEqual(row(1),unchanged);
+    assert.deepEqual(labels(0),order);
+    assert.equal(await preference(),lastRole);
     assert.deepEqual(await position(),draftPosition);
     assert.equal(await read(editor+'.value'),'Brouillon SECRET');
     db.exec('DROP TRIGGER refusal');
@@ -227,9 +257,27 @@ async function check(win) {
     await click(pick(1,'Note 10'),'OPEN_FAILED');
     assert.equal(await read("document.querySelector('.title-input').value"),'TODO');
     db.exec('DROP TRIGGER silent');
-    await read(`${editor}.style.visibility='hidden'`);
-    await click(pick(0,'TODO'),'OPEN_FAILED');
-    await read(`${editor}.style.visibility='visible'`);
+    // Change the target on both paths. A failed display follows a real SQLite promotion.
+    for(const i of [0,1]) {
+      await click(pick(0,'TODO'));
+      const before = row(1), role = await preference();
+      assert.equal(labels(0)[0],'TODO');
+      await read("{const mask=document.createElement('style');mask.id='mask';mask.textContent='.content-editor{visibility:hidden!important}';document.head.append(mask);}");
+      await click(pick(i,'Note 10'),'OPEN_FAILED');
+      const [failure]=await events();
+      assert.equal(failure.action,i?'file:favorite':'file:recent');
+      assert.equal(failure.result,'error');
+      assert.equal((await events()).filter(e=>e.operation===failure.operation && e.result!=='unknown').length,1);
+      assert.notEqual(row(1).last_opened_at,before.last_opened_at);
+      assert.equal(labels(0)[0],'Note 10');
+      assert.equal(await preference(),role);
+      await read("document.querySelector('#mask').remove()");
+      await click(pick(0,'TODO'));
+      await click(pick(i,'Note 10'));
+      await active(1);
+      assert.equal(await read(editor+'.value'),row(1).content);
+    }
+    await click(pick(0,'TODO'));
     const original=Menu.setApplicationMenu;
     try {
       Menu.setApplicationMenu=()=>{throw Error('SECRET')};
@@ -282,10 +330,12 @@ async function run() {
   const server = await preview({preview:{port:5173,strictPort:true}});
   const root = createTestTempDirectory('file-menu');
   try {
-    for(const args of [process.argv.slice(2),['--restart']]) {
-      const child=spawn(require('electron'),[__filename,'--fixture','--user-data-dir='+root,...args],{
+    for(const args of [['--collisions'],process.argv.slice(2),['--restart']]) {
+      const dir = args.includes('--collisions') ? path.join(root,'collisions') : root;
+      require('node:fs').mkdirSync(dir,{recursive:true});
+      const child=spawn(require('electron'),[__filename,'--fixture','--user-data-dir='+dir,...args],{
         stdio:'inherit',timeout:args.includes('--visual')?170000:50000,
-        env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(root,'A.sqlite'),TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(root,'history.json')},
+        env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(dir,'A.sqlite'),TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(dir,'history.json')},
       });
       const [code]=await once(child,'close');
       assert.equal(code,0);

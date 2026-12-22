@@ -7,7 +7,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const file = process.env.TEXTOTHEQUE_DB_PATH;
 const restart = process.argv.includes('--restart');
 
-let hold = false, release;
+let hold = false, release, holdSave = false, releaseSave;
 async function check(win) {
   const { Menu } = require('electron');
   const { createNewTextothequeDatabase } = await import('../dist-electron/database.js');
@@ -45,13 +45,43 @@ async function check(win) {
   async function capture(name) {
     if (!process.argv.includes('--captures')) return;
     await delay(250);
-    const dir = path.join(__dirname, '../dist-electron/captures-067');
+    const dir = path.join(__dirname, '../dist-electron/captures-067a');
     fs.mkdirSync(dir, {recursive:true});
     fs.writeFileSync(path.join(dir,name+'.png'),(await win.webContents.capturePage()).toPNG());
+  }
+  async function measure(width,height,theme,view) {
+    Menu.getApplicationMenu().getMenuItemById('theme-'+theme).click();
+    await wait("document.documentElement.dataset.theme==='"+theme+"'");
+    win.setSize(width,height);
+    await wait('innerWidth==='+win.getContentSize()[0]);
+    const metrics = await read(`(async()=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+      const buttons=[...document.querySelectorAll('.pane-toggle-button,.special-button button')];
+      const rects=buttons.map(b=>b.getBoundingClientRect());
+      const panes=[document.documentElement,...document.querySelectorAll('.navigation-scroll-region,.metadata-content,.editor-toolbar,.navigation-pane,.metadata-pane,.editor-pane,.document-catalog')];
+      const clipped=panes.filter(e=>e.scrollWidth>e.clientWidth).map(e=>[e.className,e.scrollWidth,e.clientWidth]);
+      const title=document.querySelector('.title-input,.catalog-heading');
+      const search=document.querySelector('.toolbar-search input');
+      const table=document.querySelector('.catalog-table-region');
+      return {client:[innerWidth,innerHeight],clipped,heights:rects.map(r=>r.height),centers:rects.map(r=>r.top+r.height/2),
+        title:title.offsetWidth,search:search.offsetWidth,readable:buttons.every(e=>e.scrollWidth<=e.clientWidth),
+        tableScroll:table && table.scrollWidth>table.clientWidth};
+    })()`);
+    console.log(theme,view,metrics);
+    assert.deepEqual(metrics.heights,[32,32,32,32]);
+    assert.equal(new Set(metrics.centers).size,1);
+    assert.deepEqual(metrics.clipped,[]);
+    assert.ok(metrics.readable && metrics.title>0 && metrics.search>0);
+    if(view==='catalogue' && width===980) assert.ok(metrics.tableScroll);
   }
   const button = "document.querySelector('.todo-toolbar-button')";
   const checkButton = role => wait(button+"?.dataset.role==='"+role+"'");
   const click = selector => read("document.querySelector('"+selector+"').click()");
+  async function mouseClick(selector) {
+    const point = await read(`(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();
+      return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
+    for(const type of ['mouseDown','mouseUp']) win.webContents.sendInputEvent({type,...point,button:'left',clickCount:1});
+  }
   const menu = async () => {
     await click('.special-arrow');
     await wait("!!document.querySelector('.special-menu')");
@@ -64,6 +94,8 @@ async function check(win) {
   const pref = f => "localStorage.getItem("+JSON.stringify('textotheque:last-special:v1:'+f)+")";
   const shown = async (role,f=file) => {
     await checkButton(role);
+    const label = { reminder:'Me rappeler', wish:'Envie', ideas:'Idées', todo:'TODO', todo_now:'TODO NOW!' }[role];
+    assert.deepEqual(await read(`[${button}.textContent,${button}.title,${button}.getAttribute('aria-label')]`),[label,label,'Ouvrir '+label]);
     await wait(button+".getAttribute('aria-pressed')==='true' && document.activeElement==="+editor+" && "+pref(f)+"==='"+role+"'");
   };
   const all = () => db.prepare('SELECT * FROM documents ORDER BY id').all();
@@ -77,9 +109,117 @@ async function check(win) {
   win.focus();
   try {
     await wait("document.querySelector('.library-name')?.textContent.includes('A.sqlite')");
+    if (process.argv.includes('--race')) {
+      key('N');
+      await wait(editor+"?.dataset.documentId==='1'");
+      await set('.title-input','TODO NOW!');
+      await set('.content-editor','Source');
+      key('S');
+      await saved();
+      win.setSize(980,640);
+      await wait('innerWidth < 980');
+      console.log(await read(`[innerWidth,innerHeight,getComputedStyle(document.body).minWidth,document.documentElement.scrollWidth,
+        ...[...document.querySelectorAll('.special-button button')].map(e=>e.offsetHeight)]`));
+      hold=true;
+      await choose('ideas');
+      await until(()=>!!release,'création en attente');
+      assert.equal(row(2).special_role,'ideas');
+      await set('.content-editor','Saisie pendant création');
+      hold=false;
+      release();
+      await until(async()=> (await events())[0].code==='OPEN_FAILED','changement refusé');
+      assert.equal(await read(editor+'.value'),'Saisie pendant création');
+      assert.equal(await read(pref(file)),null);
+      key('S');
+      await saved();
+      assert.equal(row(1).content,'Saisie pendant création');
+      await mouseClick('.special-arrow');
+      await wait("!!document.querySelector('.special-menu')");
+      await mouseClick('.special-menu [data-role=ideas]');
+      await until(async()=> (await events()).filter(e=>e.result!=='unknown').length===2,'second essai');
+      console.log('Nouvel essai', (await events())[0].code);
+      await shown('ideas');
+      await active(2);
+      assert.equal(all().length,2);
+      // A newer choice wins, but the committed creation remains available.
+      release=null;
+      hold=true;
+      await choose('wish');
+      await until(()=>!!release,'création Envie');
+      hold=false;
+      await choose('todo');
+      await shown('todo');
+      release();
+      await until(async()=> (await events())[0].code==='OPEN_FAILED','réponse dépassée');
+      await shown('todo');
+      await choose('wish');
+      await shown('wish');
+      await active(3);
+
+      // A verified, older save must not release the guard for a newer draft.
+      holdSave=true;
+      await set('.content-editor','Ancienne saisie');
+      key('S');
+      await until(()=>!!releaseSave,'réponse de sauvegarde retenue');
+      await set('.content-editor','Dernière saisie');
+      await choose('reminder');
+      await wait("!!document.querySelector('.confirm-dialog .danger-button')");
+      holdSave=false;
+      releaseSave();
+      await wait("document.querySelector('.status-bar').textContent.includes('Modifié')");
+      assert.equal(row(3).content,'Ancienne saisie');
+      assert.ok(await read("!!document.querySelector('.confirm-dialog .danger-button')"));
+      assert.equal(all().length,4);
+      await wait("!!document.querySelector('.confirm-dialog .primary-button')");
+      assert.equal(row(3).content,'Dernière saisie');
+      assert.equal(await read(pref(file)),'wish');
+      assert.equal(all().length,4);
+      key('Tab',[]);
+      await wait("document.activeElement.matches('.confirm-dialog .primary-button')");
+      key('Enter',[]);
+      await shown('reminder');
+      assert.equal(all().length,5);
+      assert.equal((await events()).filter(e=>e.code==='VISIBLE').length,4);
+      await set('.content-editor','À abandonner');
+      await choose('todo');
+      await wait("!!document.querySelector('.confirm-dialog .danger-button')");
+      await click('.confirm-dialog .danger-button');
+      await shown('todo');
+      assert.equal(row(5).content,'');
+
+      const other=createNewTextothequeDatabase(second);
+      try {
+        for(let i=1;i<=6;i++) {
+          const doc=other.createDocument();
+          other.updateDocument(doc.id,{title:'Autre '+i,content:'Bibliothèque B',notes:'',favorite:false,status:'active',folder_id:null});
+        }
+      } finally { other.close(); }
+      release=null;
+      hold=true;
+      await choose('todo_now');
+      await until(()=>!!release,'création dans A');
+      assert.equal(row(6).special_role,'todo_now');
+      await switchTo(second);
+      hold=false;
+      release();
+      await until(async()=> (await events())[0].code==='WRONG_LIBRARY','ancienne réponse');
+      assert.equal(await read(pref(second)),null);
+      await checkButton('todo');
+      await choose('todo_now');
+      await shown('todo_now',second);
+      await active(7);
+      assert.equal(await read(api+'getDocument(6).then(d=>d.content)'),'Bibliothèque B');
+      await switchTo(file);
+      await checkButton('todo');
+      await choose('todo_now');
+      await shown('todo_now');
+      await active(6);
+      console.log('Demandes concurrentes, dernière saisie, abandon explicite et création A/B OK');
+      return;
+    }
     if (process.argv.includes('--both')) {
       await checkButton('todo');
-      assert.equal(await read(button+'.textContent'),'Ancien carnet');
+      assert.equal(await read(button+'.textContent'),'TODO');
       await switchTo(second);
       await checkButton('reminder');
       await click('.todo-toolbar-button');
@@ -136,7 +276,7 @@ async function check(win) {
       assert.equal(await read(editor+'.value'),body);
       await switchTo(second);
       await checkButton('reminder');
-      assert.equal(await read(button+'.textContent'),'Pense-bête');
+      assert.equal(await read(button+'.textContent'),'Me rappeler');
       await switchTo(file);
       await checkButton('ideas');
       await read("localStorage.setItem("+JSON.stringify('textotheque:last-special:v1:'+file)+",'invalid')");
@@ -176,11 +316,10 @@ async function check(win) {
     key('S');
     await until(()=>row(1).content===body,'texte Idées');
     await saved();
-    assert.equal(await read(button+'.title'),title);
+    assert.equal(await read(button+'.title'),'Idées');
     await read(editor+".setSelectionRange(270,281,'backward');"+editor+".scrollTop=210");
     const pos = await position();
     await menu();
-    await capture('menu-clair');
     key('Escape',[]);
     await active(1);
     assert.deepEqual(await position(),pos);
@@ -192,8 +331,7 @@ async function check(win) {
     await until(()=>row(2).content==='Un texte ordinaire','texte ordinaire');
     await saved();
     await checkButton('ideas');
-    await capture('ordinaire-clair');
-    await click('.todo-toolbar-button');
+    await mouseClick('.todo-toolbar-button');
     await shown('ideas');
     await delay(120);
     assert.deepEqual(await position(),pos);
@@ -208,23 +346,43 @@ async function check(win) {
     assert.deepEqual(await position(),draft);
     await choose('wish');
     await wait("!!document.querySelector('.confirm-dialog')");
+    assert.ok(await read("!!document.querySelector('.confirm-dialog .danger-button')"));
     await click('.confirm-dialog .secondary-button');
     await until(async()=> (await events())[0].code==='DISCARDED','annulation');
     assert.deepEqual(await position(),draft);
     assert.deepEqual(all(),before);
     assert.equal(await read(editor+'.value'),'Brouillon SECRET');
+    await choose('wish');
+    await wait("!!document.querySelector('.confirm-dialog .danger-button')");
     db.exec('DROP TRIGGER refusal');
     key('S');
     await until(()=>row(1).content==='Brouillon SECRET','reprise');
+    await wait("!!document.querySelector('.confirm-dialog .primary-button')");
+    await mouseClick('.confirm-dialog .secondary-button');
+    await active(1);
+    assert.deepEqual(await position(),draft);
+    assert.equal(all().length,2);
     await saved();
     await set('.content-editor',body);
+    await read(editor+".setSelectionRange(90,115,'backward');"+editor+".scrollTop=160");
+    const sourcePosition = await position();
     await choose('todo');
     await wait("!!document.querySelector('.confirm-dialog')");
+    assert.equal(await read("document.querySelector('#confirm-title').textContent"),'Modifications non sauvegardées');
+    assert.equal(await read("document.querySelector('.confirm-dialog p').textContent"),'Ce document contient des modifications non sauvegardées. Voulez-vous vraiment continuer sans sauvegarder ?');
     await until(()=>row(1).content===body,'autosave pendant confirmation');
     await saved();
-    console.log('Confirmation après autosave',await read("!!document.querySelector('.confirm-dialog')"));
-    await click('.confirm-dialog .secondary-button');
+    await wait("document.querySelector('.confirm-dialog .primary-button')?.textContent==='Continuer'");
+    assert.equal(await read("document.querySelector('.confirm-dialog p').textContent"),'Continuer vers l’autre document ?');
+    assert.equal(await read("document.querySelector('#confirm-title').textContent"),'Modifications sauvegardées.');
+    assert.ok(await read("document.activeElement.matches('.confirm-dialog .secondary-button')"));
+    await capture('confirmation');
+    key('Escape',[]);
     await wait("!document.querySelector('.confirm-dialog')");
+    await active(1);
+    assert.deepEqual(await position(),sourcePosition);
+    assert.equal(await read(editor+'.value'),body);
+    assert.equal(await read(pref(file)),'ideas');
     assert.equal(all().length,2);
     await read("document.head.appendChild(document.createElement('style')).textContent='.content-editor{visibility:hidden!important}'");
     await choose('wish');
@@ -259,7 +417,6 @@ async function check(win) {
     await click('.nav-view-button');
     await wait("!!document.querySelector('.catalog-row')");
     await menu();
-    await capture('catalogue-sombre');
     key('Escape',[]);
     await wait("!document.querySelector('.special-menu')");
     await read("Array.from(document.querySelectorAll('.catalog-row')).find(e=>e.textContent.includes('Envie')||e.textContent.includes('TODO')).click()");
@@ -275,9 +432,10 @@ async function check(win) {
     await choose('todo_now');
     await shown('todo_now');
     await set('.content-editor',body);
+    await set('.title-input','Quick');
     await click('.info-favorite');
     key('S');
-    await until(()=>labels(1).includes('TODO NOW!'),'favori');
+    await until(()=>labels(1).includes('Quick'),'favori');
     await saved();
     for (const role of ['reminder','wish','ideas','todo','todo_now']) {
       await choose(role);
@@ -290,19 +448,67 @@ async function check(win) {
       key('Escape',[]);
       await wait("!document.querySelector('.folder-context-menu')");
     }
+    await read(editor+'.focus()');
+    assert.equal(row(6).title,'Quick');
+    assert.equal(labels(0)[0],'Quick');
+    assert.equal(await read("document.querySelector('.title-input').value"),'Quick');
+    assert.equal(await read("getComputedStyle(document.querySelector('.title-input')).color"),'rgb(238, 234, 225)');
+    for (const theme of ['light','dark']) {
+      await measure(1440,860,theme,'éditeur');
+      await menu();
+      const names=['Me rappeler','Envie','Idées','TODO','TODO NOW!'];
+      assert.deepEqual(await read("Array.from(document.querySelectorAll('.special-menu button'),b=>[b.lastElementChild.textContent,b.title,b.offsetHeight])"),names.map(n=>[n,n,36]));
+      assert.equal(await read("document.querySelector('.special-menu [aria-checked=true]').dataset.role"),'todo_now');
+      assert.doesNotMatch(await read("document.querySelector('.special-menu').outerHTML+document.querySelector('.special-button').outerHTML"),/Quick|Carnet/);
+      if(theme==='dark') await capture('quick-sombre');
+      key('Escape',[]);
+      await active(6);
+      await measure(980,640,theme,'éditeur');
+      if(theme==='dark') {
+        await menu();
+        await capture('minimum-sombre');
+        key('Escape',[]);
+        await active(6);
+      }
+    }
+    await click('.nav-view-button');
+    await wait("!!document.querySelector('.catalog-row')");
+    await wait("Array.from(document.querySelectorAll('.catalog-row')).some(r=>r.textContent.includes('Quick')&&r.querySelector('.catalog-todo-badge')?.textContent==='TODO NOW!')");
+    for(const theme of ['dark','light']) {
+      await measure(980,640,theme,'catalogue');
+      await measure(1440,860,theme,'catalogue');
+    }
+    await capture('catalogue-clair');
+    await click('.todo-toolbar-button');
+    await shown('todo_now');
+    key('F');
+    await wait("document.activeElement.matches('.toolbar-search input')");
+    await set('.toolbar-search input','Quick');
+    await wait("document.querySelectorAll('.catalog-row').length===1 && document.querySelector('.catalog-row').textContent.includes('Quick')");
+    await click('.catalog-row');
+    await shown('todo_now');
     await read(editor+'.setSelectionRange(80,94)');
     await choose('ideas');
     await shown('ideas');
-    win.setSize(980,670);
-    await delay(250);
-    await menu();
-    await capture('etroit-sombre');
-    key('Escape',[]);
-    pick(1,'TODO NOW!').click();
+    pick(1,'Quick').click();
     await shown('todo_now');
     assert.equal(all().length,6);
     pick(0,'Idées').click();
     await active(2);
+    await checkButton('todo_now');
+    assert.equal(await read(button+'.textContent'),'TODO NOW!');
+    assert.equal(await read(button+".getAttribute('aria-pressed')"),'false');
+    await capture('ordinaire-quick');
+    const beforeCancel = row(6), recentOrder = labels(0);
+    await set('.content-editor','Dernière saisie ordinaire');
+    pick(1,'Quick').click();
+    await wait("!!document.querySelector('.confirm-dialog .primary-button')");
+    assert.equal(row(2).content,'Dernière saisie ordinaire');
+    key('Escape',[]);
+    await active(2);
+    assert.deepEqual(row(6),beforeCancel);
+    assert.deepEqual(labels(0),recentOrder);
+    assert.equal(await read(pref(file)),'todo_now');
     await wait("document.querySelectorAll('.tree-document-button').length===1");
     assert.equal(await read("document.querySelector('.unfiled-tree-section strong').textContent"),'1');
     console.log('Cinq rôles, clavier, refus, annulation, catalogue, recherche, menus et bouton OK');
@@ -314,9 +520,11 @@ async function fixture() {
   // Delay one real response after SQLite to exercise a library switch in flight.
   const register = ipcMain.handle;
   ipcMain.handle = function(channel, handler) {
-    return register.call(this, channel, channel !== 'documents:get-or-create-special' ? handler : async (...args) => {
+    return register.call(this, channel, !['documents:get-or-create-special','documents:update'].includes(channel) ? handler : async (...args) => {
       const result = await handler(...args);
-      if (hold) await new Promise(resolve => { release = resolve; });
+      if (channel==='documents:update') {
+        if (holdSave) await new Promise(resolve => { releaseSave = resolve; });
+      } else if (hold) await new Promise(resolve => { release = resolve; });
       return result;
     });
   };
@@ -334,10 +542,12 @@ async function run() {
   const server = await preview({preview:{port:5173,strictPort:true}});
   const root = createTestTempDirectory('special-documents');
   try {
-    for(const args of [process.argv.slice(2),['--restart'],['--both']]) {
-      const child=spawn(require('electron'),[__filename,'--fixture','--user-data-dir='+root,...args],{
+    for(const args of [['--race'],process.argv.slice(2),['--restart'],['--both']]) {
+      const dir = args.includes('--race') ? path.join(root,'race') : root;
+      require('node:fs').mkdirSync(dir,{recursive:true});
+      const child=spawn(require('electron'),[__filename,'--fixture','--user-data-dir='+dir,...args],{
         stdio:'inherit',timeout:50000,
-        env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(root,'A.sqlite'),TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(root,'history.json')},
+        env:{...process.env,TEXTOTHEQUE_DB_PATH:path.join(dir,'A.sqlite'),TEXTOTHEQUE_LIBRARY_HISTORY_PATH:path.join(dir,'history.json')},
       });
       const [code]=await once(child,'close');
       assert.equal(code,0);

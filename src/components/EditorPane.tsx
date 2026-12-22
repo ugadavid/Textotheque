@@ -180,7 +180,7 @@ export default function EditorPane({
         {specialButton}
         <div className="title-row">
           {document ? <>
-            {isDirty ? <span className="title-dirty-marker" aria-label="Modifications non sauvegardees">*</span> : null}
+            {isDirty ? <span className="title-dirty-marker" aria-label="Modifications non sauvegardées">*</span> : null}
             <input
               className="title-input"
               value={title}

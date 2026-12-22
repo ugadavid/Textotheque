@@ -5,7 +5,7 @@ type Entry = ReturnType<TextothequeDatabase['fileMenuDocuments']>['recent'][numb
 export type Origin = 'file:recent' | 'file:favorite';
 
 const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
-const clean = (text: string) => text.replace(/\s+/gu, ' ').trim();
+const clean = (text: string) => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
 const title = (row: Entry) => clean(row.title) || 'Sans titre';
 function short(text: string, limit: number) {
   const chars = Array.from(text);
@@ -37,10 +37,18 @@ export function documentMenus(db: TextothequeDatabase, open: (origin: Origin, id
     const repeated = duplicates(labels);
     const qualified = rows.map((row,i) => repeated.has(labels[i]) ? labels[i] + ' — ' + branch(row) : labels[i]);
     const ambiguous = duplicates(qualified);
-    return rows.map(({id}, i) => ({
-      label: (qualified[i] + (ambiguous.has(qualified[i]) ? ' · #' + id : '')).replaceAll('&', '&&'),
-      click: () => open(origin, id),
-    }));
+    // Reserve literal titles first, even when they imitate a generated suffix.
+    const reserved = new Set(qualified);
+    return rows.map(({id}, i) => {
+      let label = qualified[i];
+      if (ambiguous.has(label)) {
+        label += ' · #' + id;
+        if (reserved.has(label)) label = qualified[i] + ' (document ' + id + ')';
+        while (reserved.has(label)) label += ' · #' + id;
+        reserved.add(label);
+      }
+      return { label: label.replaceAll('&', '&&'), click: () => open(origin, id) };
+    });
   }
   return [
     { label: 'Récents', submenu: items(recent, 'file:recent', 'Aucun document récent') },

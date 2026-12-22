@@ -1,21 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { specialRoles, specialTitles, type SpecialDocumentRole } from '../../electron/special-roles';
-import type { TextDocument } from '../types/document';
 
 interface Props {
-  documents: TextDocument[];
   role: SpecialDocumentRole;
   active: boolean;
   onOpen: (role: SpecialDocumentRole) => void;
 }
 
-export function specialTitle(documents: TextDocument[], role: SpecialDocumentRole) {
-  return documents.find(doc => doc.special_role === role)?.title.trim() || specialTitles[role];
-}
-
-export default function SpecialButton({ documents, role, active, onOpen }: Props) {
-  const title = specialTitle(documents, role);
+export default function SpecialButton({ role, active, onOpen }: Props) {
+  const title = specialTitles[role];
   const [open, setOpen] = useState(false);
   const group = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -84,12 +78,10 @@ export default function SpecialButton({ documents, role, active, onOpen }: Props
       }}>
       {specialRoles.map(choice => {
         const label = specialTitles[choice];
-        const custom = specialTitle(documents, choice);
         return <button key={choice} type="button" role="menuitemradio" aria-checked={role === choice}
-          data-role={choice} tabIndex={-1} title={custom} onClick={() => choose(choice)}>
+          data-role={choice} tabIndex={-1} title={label} onClick={() => choose(choice)}>
           <span aria-hidden="true">{choice === role ? '✓' : ''}</span>
           <strong>{label}</strong>
-          {custom !== label && <span className="special-custom">{custom}</span>}
         </button>;
       })}
     </div>, document.body)}

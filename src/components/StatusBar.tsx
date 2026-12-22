@@ -22,7 +22,7 @@ interface StatusBarProps {
 
 const saveLabels = {
   idle: 'Pret',
-  dirty: 'Modifie',
+  dirty: 'Modifié',
   saving: 'Sauvegarde...',
   saved: 'Sauvegardé',
   error: 'Erreur',

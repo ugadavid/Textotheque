@@ -1031,7 +1031,7 @@ app
           .set.call(editor, 'Contenu initial modifie par raccourci');
         editor.dispatchEvent(new Event('input', { bubbles: true }));
         await waitFor(() => document.querySelector('.title-dirty-marker'), 'dirty marker visible');
-        await waitFor(() => document.querySelector('.status-bar')?.textContent.includes('Modifie'), 'status dirty state');
+        await waitFor(() => document.querySelector('.status-bar')?.textContent.includes('Modifié'), 'status dirty state');
         clickView('Tous les textes');
         await waitFor(() => document.querySelector('.document-catalog'), 'catalog opens over dirty document');
         if (document.querySelector('.confirm-dialog')) throw new Error('opening catalog must not trigger dirty confirmation');

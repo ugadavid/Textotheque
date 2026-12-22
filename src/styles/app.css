@@ -102,8 +102,6 @@ input::placeholder, textarea::placeholder {
 
 body {
   margin: 0;
-  min-width: 980px;
-  min-height: 640px;
 }
 
 button,
@@ -620,12 +618,17 @@ h2 {
   font-weight: 800;
 }
 
+.document-list, .navigation-mode {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .document-list {
   display: grid;
   gap: 4px;
 }
 
 .document-item {
+  min-width: 0;
   display: flex;
   width: 100%;
   min-height: 46px;
@@ -1199,8 +1202,8 @@ h2 {
 
 .toggle-navigation-button { grid-area: navigation; }
 .special-button { grid-area: todo; display: flex; }
+.special-button > button { height: 32px; min-height: 32px; }
 .special-button .todo-toolbar-button {
-  max-width: clamp(6.6rem, 19cqi, 10rem);
   padding: 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1215,16 +1218,15 @@ h2 {
   border-left: none;
 }
 .special-button button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.special-menu { display: grid; min-width: 13rem; max-width: min(24rem, 95vw); max-height: 90vh; overflow: auto; }
+.special-menu { display: grid; width: max-content; max-height: 90vh; overflow: auto; }
 .special-menu button {
   display: grid;
-  grid-template-columns: 1rem auto minmax(0, 1fr);
+  grid-template-columns: 1rem auto;
   align-items: center;
   gap: 8px;
   text-align: left;
   min-height: 36px;
 }
-.special-custom { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .special-menu button[aria-checked=true] { color: var(--accent); }
 .title-row, .catalog-heading { grid-area: heading; }
 .toolbar-search { grid-area: query; }

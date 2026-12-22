@@ -1,5 +1,5 @@
-import { isSpecialRole, type SpecialDocumentRole } from '../electron/special-roles';
-import SpecialButton, { specialTitle } from './components/SpecialButton';
+import { isSpecialRole, specialTitles, type SpecialDocumentRole } from '../electron/special-roles';
+import SpecialButton from './components/SpecialButton';
 import { flushSync } from 'react-dom';
 import type { FileMenuAction } from './types/text-export';
 import {
@@ -90,7 +90,7 @@ type ResizeTarget = 'left' | 'right';
 type DocumentView = 'navigation' | 'all' | 'unfiled' | 'folder' | 'trash';
 
 const UNSAVED_CHANGES_MESSAGE =
-  'Ce document contient des modifications non sauvegardees. Voulez-vous vraiment continuer sans sauvegarder ?';
+  'Ce document contient des modifications non sauvegardées. Voulez-vous vraiment continuer sans sauvegarder ?';
 const LEGACY_PANE_STORAGE_KEY = 'textotheque:pane-widths:v1';
 const PANE_LAYOUT_STORAGE_KEY = 'textotheque:pane-layout:v2';
 const EXPANDED_FOLDERS_STORAGE_KEY = 'textotheque:expanded-folders:v2';
@@ -126,12 +126,18 @@ interface PaneLayout {
   rightVisible: boolean;
 }
 
+type SaveTarget = Pick<DocumentSaveSnapshot, 'documentId' | 'libraryPath' | 'requestContext'>;
+
 interface ConfirmDialogState {
   title: string;
   message: string;
   confirmLabel: string;
   danger?: boolean;
   focusAfterCancel?: boolean;
+  guard?: SaveTarget & {
+    question: string;
+    verified?: boolean;
+  };
   resolve: (confirmed: boolean) => void;
 }
 
@@ -310,6 +316,7 @@ export default function App() {
   const libraryOperationRef = useRef(false);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectionRequest = useRef(0);
+  const libraryGeneration = useRef(0);
   const editorContextRef = useRef(0);
   const nextSaveRequestRef = useRef(0);
   const latestDraftRef = useRef<DocumentSaveSnapshot | null>(null);
@@ -618,13 +625,17 @@ export default function App() {
     []
   );
 
-  const confirmDiscardUnsavedChanges = useCallback(async () => {
+  const confirmDiscardUnsavedChanges = useCallback(async (question: string) => {
+    if (document.querySelector('.confirm-dialog')) return false;
     if (!isDirtyRef.current) {
       return true;
     }
 
+    const draft = latestDraftRef.current;
+    if (!draft) return false;
     return confirmAction({
-      title: 'Modifications non sauvegardees',
+      guard: { documentId: draft.documentId, libraryPath: draft.libraryPath, requestContext: draft.requestContext, question },
+      title: 'Modifications non sauvegardées',
       message: UNSAVED_CHANGES_MESSAGE,
       confirmLabel: 'Continuer sans sauvegarder',
       danger: true,
@@ -653,6 +664,9 @@ export default function App() {
     });
   }
 
+  const verifiedGuard = confirmDialog?.guard?.verified && !isDirty && saveState === 'saved' &&
+    snapshotStillTargetsCurrentContext(confirmDialog.guard) ? confirmDialog.guard : null;
+
   function resolveConfirmation(confirmed: boolean) {
     const dialog = confirmDialog;
     const resolve = dialog?.resolve;
@@ -668,7 +682,7 @@ export default function App() {
     const removeCloseListener = window.textotheque.onCloseRequested(() => {
       void (async () => {
         try {
-          if (await confirmDiscardUnsavedChanges()) {
+          if (await confirmDiscardUnsavedChanges('Fermer Textothèque ?')) {
             setError(null);
             capturePositionRef.current?.();
             await window.textotheque.approveClose();
@@ -842,7 +856,7 @@ export default function App() {
       return;
     }
 
-    if (!(await confirmDiscardUnsavedChanges())) {
+    if (!(await confirmDiscardUnsavedChanges('Changer de vue ?'))) {
       return;
     }
 
@@ -860,7 +874,7 @@ export default function App() {
   }
 
   async function handleCreateDocument() {
-    if (!(await confirmDiscardUnsavedChanges())) {
+    if (!(await confirmDiscardUnsavedChanges('Créer le nouveau texte ?'))) {
       return;
     }
 
@@ -907,11 +921,11 @@ export default function App() {
     });
   }
 
-  const specialButton = <SpecialButton documents={documents} role={lastSpecial}
+  const specialButton = <SpecialButton role={lastSpecial}
     active={!listVisible && selectedDocument?.special_role === lastSpecial} onOpen={openSpecial} />;
 
   async function handleCreateFolder(parentId: number | null = null) {
-    if (!(await confirmDiscardUnsavedChanges())) {
+    if (!(await confirmDiscardUnsavedChanges('Créer le dossier ?'))) {
       return;
     }
 
@@ -1000,6 +1014,7 @@ export default function App() {
   ): Promise<boolean> {
     const path = libraryInfo?.path;
     const context = editorContextRef.current;
+    const generation = libraryGeneration.current;
     const request = ++selectionRequest.current;
     const valid = () => context === editorContextRef.current && path === activeLibraryPathRef.current &&
       request === selectionRequest.current && !libraryOperationRef.current;
@@ -1023,7 +1038,7 @@ export default function App() {
       }
       if (!valid()) return finish('failed');
     }
-    if (!current && !(await confirmDiscardUnsavedChanges())) return finish('cancelled');
+    if (!current && !(await confirmDiscardUnsavedChanges('Continuer vers l’autre document ?'))) return finish('cancelled');
     if (!valid()) return finish('failed');
 
     const draft = latestDraftRef.current;
@@ -1041,13 +1056,23 @@ export default function App() {
       } else {
         target = nextView === 'trash' ? await getDocument(id) : await selectDocument(id, path, command?.operation);
       }
-      if (!valid()) return finish('failed');
-      if (!target || (id !== null && target.id !== id) || (target.special_role ?? null) !== role || Boolean(target.deleted_at) !== (nextView === 'trash')) {
-        throw new Error('Ce document n’est plus disponible.');
-      }
-      if (!current && draft && latestDraftRef.current && !sameDocumentInput(draft.input, latestDraftRef.current.input)) {
+      const draftChanged = !current && draft && latestDraftRef.current &&
+        !sameDocumentInput(draft.input, latestDraftRef.current.input);
+      // A newer selection or edit can cancel navigation after SQLite committed.
+      // Keep just the new row, never replace an existing row or cross a library switch.
+      if (!valid() || draftChanged) {
+        if (id === null && target && target.special_role === role && target.deleted_at === null &&
+            generation === libraryGeneration.current && path === activeLibraryPathRef.current) {
+          const created = target;
+          setDocuments(rows => rows.some(row => row.id === created.id || row.special_role === role)
+            ? rows : [created, ...rows]);
+        }
+        if (!valid()) return finish('failed');
         setError('Le texte a changé pendant l’ouverture. Réessayez.');
         return finish('failed');
+      }
+      if (!target || (id !== null && target.id !== id) || (target.special_role ?? null) !== role || Boolean(target.deleted_at) !== (nextView === 'trash')) {
+        throw new Error('Ce document n’est plus disponible.');
       }
     } catch (error) {
       if (valid()) {
@@ -1088,13 +1113,16 @@ export default function App() {
     const active = latestDraftRef.current;
     const button = document.querySelector<HTMLButtonElement>('.todo-toolbar-button');
     const expected = current ? active?.input.content : opened.content;
+    const expectedTitle = current ? active?.input.title : titleForEditing(opened.title);
+    const titleField = document.querySelector<HTMLInputElement>('.title-input');
     editor?.focus({ preventScroll: true });
     if (!editor?.getClientRects().length || getComputedStyle(editor).visibility !== 'visible' ||
         editor.readOnly || document.activeElement !== editor || editor.dataset.documentId !== String(opened.id) ||
         active?.documentId !== opened.id || active.libraryPath !== path ||
+        !titleField || titleField.value !== expectedTitle || active.input.title !== expectedTitle ||
         editor.value !== expected?.replace(/\r\n?/g, '\n') ||
         (role && (!button?.getClientRects().length || getComputedStyle(button).visibility !== 'visible' || button.dataset.role !== role ||
-          button.getAttribute('aria-pressed') !== 'true' || button.textContent !== specialTitle([opened], role)))) {
+          button.getAttribute('aria-pressed') !== 'true' || button.textContent !== specialTitles[role]))) {
       if (role) setSpecialChoice(specialChoice);
       setError('L’affichage du document n’a pas pu être confirmé.');
       return finish('failed');
@@ -1113,7 +1141,7 @@ export default function App() {
     return draft ? { ...draft, input: { ...draft.input } } : null;
   }
 
-  function snapshotStillTargetsCurrentContext(snapshot: DocumentSaveSnapshot): boolean {
+  function snapshotStillTargetsCurrentContext(snapshot: SaveTarget): boolean {
     return editorContextRef.current === snapshot.requestContext &&
       latestDraftRef.current?.documentId === snapshot.documentId &&
       latestDraftRef.current.libraryPath === snapshot.libraryPath;
@@ -1151,7 +1179,15 @@ export default function App() {
 
     const currentDraft = latestDraftRef.current;
     const currentMatchesSnapshot = Boolean(currentDraft && sameDocumentInput(currentDraft.input, snapshot.input));
-    if (currentMatchesSnapshot) setTitle(titleForEditing(saved.title));
+    if (currentMatchesSnapshot) {
+      setTitle(titleForEditing(saved.title));
+      setConfirmDialog(dialog => {
+        const guard = dialog?.guard;
+        if (!dialog || !guard || guard.requestContext !== snapshot.requestContext ||
+            guard.documentId !== snapshot.documentId || guard.libraryPath !== snapshot.libraryPath) return dialog;
+        return { ...dialog, guard: { ...guard, verified: true } };
+      });
+    }
 
     if (currentMatchesSnapshot && (documentView === 'folder' || documentView === 'unfiled')) {
       if (saved.folder_id === null) {
@@ -1255,6 +1291,7 @@ export default function App() {
   }
 
   function clearWorkspaceForLibrarySwitch(nextLibrary: LibraryInfo): void {
+    libraryGeneration.current += 1;
     invalidateEditorContext();
     setDocuments([]);
     setCatalogDocuments([]);
@@ -1316,7 +1353,7 @@ export default function App() {
 
   async function handleOpenLibrary(knownPath?: string) {
     if (libraryOperationRef.current) return;
-    if (!(await confirmDiscardUnsavedChanges())) {
+    if (!(await confirmDiscardUnsavedChanges('Ouvrir une autre bibliothèque ?'))) {
       return;
     }
 
@@ -1392,7 +1429,7 @@ export default function App() {
 
   async function handleNewLibrary() {
     if (libraryOperationRef.current) return;
-    if (!(await confirmDiscardUnsavedChanges())) return;
+    if (!(await confirmDiscardUnsavedChanges('Créer une bibliothèque ?'))) return;
 
     libraryOperationRef.current = true;
     setError(null);
@@ -1968,6 +2005,16 @@ export default function App() {
         return;
       }
 
+      if (confirmDialog?.guard && event.key !== 'Escape') {
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          const buttons = document.querySelectorAll<HTMLButtonElement>('.confirm-dialog .confirm-actions button');
+          buttons[document.activeElement === buttons[0] ? 1 : 0]?.focus();
+        }
+        if (usesCtrl && key === 'n') event.preventDefault();
+        return;
+      }
+
       if (usesCtrl && key === 'n') {
         event.preventDefault();
         void handleCreateDocument();
@@ -2252,18 +2299,18 @@ export default function App() {
       {confirmDialog ? (
         <div className="confirm-backdrop" role="presentation">
           <section className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-            <h2 id="confirm-title">{confirmDialog.title}</h2>
-            <p>{confirmDialog.message}</p>
+            <h2 id="confirm-title">{verifiedGuard ? 'Modifications sauvegardées.' : confirmDialog.title}</h2>
+            <p>{verifiedGuard?.question ?? confirmDialog.message}</p>
             <div className="confirm-actions">
-              <button className="secondary-button" type="button" onClick={() => resolveConfirmation(false)}>
+              <button autoFocus={Boolean(confirmDialog.guard)} className="secondary-button" type="button" onClick={() => resolveConfirmation(false)}>
                 Annuler
               </button>
               <button
-                className={confirmDialog.danger ? 'danger-button' : 'primary-button'}
+                className={confirmDialog.danger && !verifiedGuard ? 'danger-button' : 'primary-button'}
                 type="button"
                 onClick={() => resolveConfirmation(true)}
               >
-                {confirmDialog.confirmLabel}
+                {verifiedGuard ? 'Continuer' : confirmDialog.confirmLabel}
               </button>
             </div>
           </section>
