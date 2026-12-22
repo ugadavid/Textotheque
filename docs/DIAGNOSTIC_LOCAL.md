@@ -35,6 +35,8 @@ Pour un document spécial, `special:open` relie la demande, le contrôle SQLite 
 
 La gravité est indépendante du résultat. Les erreurs IPC centralisées et quelques erreurs d’interface complètent le parcours de sauvegarde. Aucun historique exhaustif des gestes. Les champs techniques sont filtrés à la source. Ni écrits, ni condensat, ni identifiant de document, ni chemins privés, ni presse-papiers, ni SQL, ni pile ou message brut.
 
+Pour **Ctrl + clic** sur une adresse web, `web:open` suit la remise au système. Une demande non autorisée donne `WEB_REFUSED`. Après validation, `PENDING` reste sans verdict si la réponse manque. `WEB_FAILED` indique un échec de la remise et `WEB_ACCEPTED` indique que le système a accepté la demande. Ce dernier résultat ne confirme ni l’affichage du navigateur ni le chargement de la page. L’adresse et le détail de l’exception sont exclus des traces. Un geste abandonné ne demande aucune ouverture.
+
 ## Conservation et limites
 
 Les limites sont configurées dans `electron/diagnostic.ts`. Un fichier JSONL UTF-8 par session, renouvelé au changement de jour UTC ou à 512 Kio. Au démarrage et à la rotation, suppression des seuls fichiers gérés dans cet environnement au-delà de 14 jours ou de 8 Mio cumulés. Le journal est local, lisible par les comptes autorisés par Windows. Il est indépendant des sauvegardes de bibliothèque.

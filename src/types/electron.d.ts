@@ -12,6 +12,7 @@ declare global {
   interface Window {
     textotheque: {
       onDiagnostic: (callback: () => void) => () => void;
+      openWebUrl: (address: string) => Promise<boolean>;
       diagnosticView: (cutoff?: number) => Promise<import('./diagnostic').DiagnosticView>;
       diagnosticFolder: () => Promise<boolean>;
       diagnosticModal: (open: boolean) => Promise<void>;

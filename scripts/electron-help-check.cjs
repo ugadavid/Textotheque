@@ -77,7 +77,7 @@ async function checkHelp(win) {
   await capture('clair');
   await open(1,'shortcuts');
   const chords = await read("Array.from(document.querySelectorAll('.help-list kbd'), e => e.textContent)");
-  for (const chord of [...accelerators,'Ctrl+N','Ctrl+S','F2','Tab','Ctrl+↑ / Ctrl+↓','Entrée / Maj+Entrée','Échap']) assert.ok(chords.includes(chord),chord);
+  for (const chord of [...accelerators,'Ctrl + clic gauche','Ctrl+N','Ctrl+S','F2','Tab','Ctrl+↑ / Ctrl+↓','Entrée / Maj+Entrée','Échap']) assert.ok(chords.includes(chord),chord);
   assert.ok(await read("document.querySelector('#help-content').scrollHeight > document.querySelector('#help-content').clientHeight"));
   await open(2,'version');
   const version = require('../package.json').version;

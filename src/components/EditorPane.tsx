@@ -1,4 +1,5 @@
-import { useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { trackWebLinks } from '../services/editor-web-links';
 import { EditorLines } from './EditorLines';
 import { useDocumentFind, type DocumentFindHandle } from './DocumentFind';
 import type { TextDocument } from '../types/document';
@@ -42,6 +43,21 @@ interface ContentEditorProps extends Pick<EditorPaneProps, 'documentFindRef' | '
 function ContentEditor({ contentEditorRef, documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
   const pendingCaretPositionRef = useRef<number | null>(null);
   const initialPosition = useRef<EditorPosition>();
+  const links = useRef<ReturnType<typeof trackWebLinks>>();
+  const [webError, setWebError] = useState(false);
+
+  useLayoutEffect(() => {
+    setWebError(false);
+    const tracker = trackWebLinks(contentEditorRef.current!, setWebError);
+    links.current = tracker;
+    return () => tracker.dispose();
+  }, [contentEditorRef, documentId, libraryPath]);
+  useLayoutEffect(() => links.current?.invalidate(), [content]);
+  useLayoutEffect(() => {
+    if (!webError) return;
+    const timeout = window.setTimeout(() => setWebError(false), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [webError]);
 
   // On departure the keyed textarea still contains this document's text.
   useLayoutEffect(() => {
@@ -118,17 +134,20 @@ function ContentEditor({ contentEditorRef, documentFindRef, documentId, position
     insertText('\t');
   }
 
-  return <textarea
-    ref={contentEditorRef}
-    className="content-editor"
-    data-document-id={documentId}
-    value={content}
-    onChange={(event) => onContentChange(event.target.value)}
-    onKeyDown={handleContentKeyDown}
-    placeholder="Ecrire ici..."
-    spellCheck="true"
-    readOnly={isDeleted}
-  />;
+  return <>
+    {webError && <span className="web-open-error" role="alert">Impossible d’ouvrir cette adresse dans le navigateur.</span>}
+    <textarea
+      ref={contentEditorRef}
+      className="content-editor"
+      data-document-id={documentId}
+      value={content}
+      onChange={(event) => onContentChange(event.target.value)}
+      onKeyDown={handleContentKeyDown}
+      placeholder="Ecrire ici..."
+      spellCheck="true"
+      readOnly={isDeleted}
+    />
+  </>;
 }
 
 export default function EditorPane({

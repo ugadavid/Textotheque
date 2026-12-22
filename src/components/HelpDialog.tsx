@@ -11,6 +11,7 @@ const tabs: { id: HelpTab; label: string }[] = [
 const shortcuts = {
   'Documents et édition': [
     ['Ctrl+N', 'Créer un document dans le contexte courant.'],
+    ['Ctrl + clic gauche', 'Ouvrir une adresse web dans le navigateur par défaut.'],
     ['Ctrl+S', 'Sauvegarder le document.'],
     ['F2', 'Sélectionner le titre du document pour le renommer.'],
     ['Tab', 'Insérer une tabulation dans le texte.'],
@@ -53,6 +54,7 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
       <p>Textothèque réunit vos textes dans une bibliothèque SQLite sur votre ordinateur. Vous pouvez écrire et consulter cette bibliothèque hors ligne. Les modifications du document sont sauvegardées automatiquement.</p>
       <p>Classez vos documents par dossier, suivez leur statut et ajoutez des favoris ou des notes internes. La flèche permet de choisir entre Me rappeler, Envie, Idées, TODO et TODO NOW! Chaque bibliothèque conserve ses cinq textes. Le bouton rouvre le dernier texte spécial utilisé et garde le nom de sa fonction, même si vous renommez le texte. Fichier → Ouvrir le TODO ouvre toujours le TODO historique.</p>
       <p>La recherche parcourt toute la bibliothèque. Ses critères avancés permettent, par exemple, de limiter les résultats à un dossier ou à un statut. Dans un document ouvert, vous pouvez parcourir directement les occurrences d’un mot.</p>
+      <p>Dans le corps du texte, maintenez Ctrl au-dessus d’une adresse HTTP, HTTPS ou commençant par www. Quand la main apparaît, cliquez pour ouvrir la page dans le navigateur par défaut.</p>
       <p>Dans Fichier, Récents reprend les 15 derniers documents ouverts dans la bibliothèque active. Favoris retrouve tous les textes marqués avec l’étoile du volet Info. Les deux listes excluent la Corbeille.</p>
       <p>Dans Outils → Diagnostic…, ouvrez le dossier des logs ou dépliez une opération pour en copier le détail. « Quelque chose n’a pas fonctionné » fige les deux minutes précédant le clic. Relisez votre description et retirez les traces si besoin. La copie reste locale, sans envoi. En mode dégradé, les nouvelles traces disparaissent à la fermeture.</p>
       <p>Le menu Fichier permet d’exporter le texte courant. Pour sauvegarder toute la bibliothèque, utilisez « Sauvegarder une copie… » dans le menu Bibliothèque.</p>

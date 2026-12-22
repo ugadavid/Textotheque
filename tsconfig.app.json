@@ -17,5 +17,5 @@
     "isolatedModules": true,
     "jsx": "react-jsx"
   },
-  "include": ["src", "electron/special-roles.ts"]
+  "include": ["src", "electron/special-roles.ts", "electron/web-url.ts"]
 }

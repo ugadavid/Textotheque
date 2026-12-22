@@ -22,6 +22,7 @@ import type { SearchMenuAction, SearchMenuState } from './search-menu.js';
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const api = {
+  openWebUrl: (address: string): Promise<boolean> => ipcRenderer.invoke('web:open', address),
   onDiagnostic: (callback: () => void) => {
     const listener = () => callback();
     ipcRenderer.on('diagnostic:open', listener);

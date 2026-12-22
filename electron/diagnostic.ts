@@ -6,6 +6,8 @@ import type { DiagnosticEvent, DiagnosticView } from '../src/types/diagnostic.js
 const limits = { days: 14, fileBytes: 512 * 1024, totalBytes: 8 * 1024 * 1024, events: 500 };
 const managed = /^textotheque-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}-\d{5}\.jsonl$/;
 const causes = {
+  WEB_REFUSED: 'Demande web refusée', WEB_FAILED: 'Échec de la remise au système',
+  WEB_ACCEPTED: 'Demande acceptée par le système, chargement non vérifié',
   PENDING: 'Issue inconnue', VERIFIED: 'Lecture conforme et transaction validée',
   VISIBLE: 'Document affiché dans l’éditeur', OPEN_FAILED: 'Ouverture non confirmée',
   MEMORY_FAILED: 'Préférence du bouton non enregistrée',
@@ -21,7 +23,7 @@ type Code = keyof typeof causes;
 export function failureCode(error: unknown): Code {
   if (error instanceof Error && /^Cannot open database/i.test(error.message)) return 'SQLITE_CANTOPEN';
   const code = (error as {code?: unknown})?.code;
-  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['PENDING','VERIFIED','CANCELLED','VISIBLE','DISCARDED'].includes(code)) return code as Code;
+  if (typeof code === 'string' && Object.hasOwn(causes, code) && !['WEB_ACCEPTED','PENDING','VERIFIED','CANCELLED','VISIBLE','DISCARDED'].includes(code)) return code as Code;
   if (typeof code === 'string') {
     for (const family of ['SQLITE_CANTOPEN', 'SQLITE_IOERR', 'SQLITE_BUSY', 'SQLITE_READONLY', 'SQLITE_CONSTRAINT'] as const) {
       if (code.startsWith(family + '_')) return family;
@@ -60,13 +62,14 @@ export class DiagnosticLog {
 
   record(component: string, action: string, step: string, code: Code, operation: string = randomUUID(), start = this.now()) {
     const time = this.now();
-    const result = code === 'PENDING' ? 'unknown' : (code === 'VERIFIED' || code === 'VISIBLE') ? 'success' :
+    const result = code === 'PENDING' ? 'unknown' : (code === 'VERIFIED' || code === 'VISIBLE' || code === 'WEB_ACCEPTED') ? 'success' :
       (code === 'CANCELLED' || code === 'DISCARDED') ? 'cancelled' : 'error';
     const event: DiagnosticEvent = {
       utc: new Date(time).toISOString(), application: 'Textotheque', platform: process.platform,
       version: this.version, environment: this.environment, session: this.session, operation,
       component, action, step, durationMs: Math.max(0, time - start),
-      expected: action === 'special:open' || action === 'file:recent' || action === 'file:favorite' ? 'Document demandé visible' :
+      expected: action === 'web:open' ? 'Remise au système' :
+        action === 'special:open' || action === 'file:recent' || action === 'file:favorite' ? 'Document demandé visible' :
         action === 'documents:update' ? 'Instantané conforme sur la cible' :
         code === 'CANCELLED' ? 'Abandon sans copie' : 'Opération terminée',
       observed: code === 'PENDING' ? 'Dernière étape atteinte, suite inconnue' : causes[code],
@@ -90,7 +93,7 @@ export class DiagnosticLog {
       Number.isSafeInteger(event.durationMs) && event.durationMs >= 0 && new Date(event.utc).toISOString() === event.utc &&
       this.actions.has(event.action) && ['Interface', 'IPC', 'SQLite'].includes(event.component) &&
       ['demande', 'affichage', 'menu', 'instantané reçu', 'cible', 'écriture', 'relecture', 'validation', 'commit', 'exécution', 'traitement', 'annulation'].includes(event.step) &&
-      ['Document demandé visible', 'Instantané conforme sur la cible', 'Abandon sans copie', 'Opération terminée'].includes(event.expected) &&
+      ['Remise au système', 'Document demandé visible', 'Instantané conforme sur la cible', 'Abandon sans copie', 'Opération terminée'].includes(event.expected) &&
       ['unknown','success','cancelled','error'].includes(event.result) && ['info','error'].includes(event.severity) &&
       Object.hasOwn(causes, event.code) && event.cause === causes[event.code as Code] &&
       event.observed === (event.code === 'PENDING' ? 'Dernière étape atteinte, suite inconnue' : event.cause);

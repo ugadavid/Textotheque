@@ -1,3 +1,4 @@
+import { webDestination } from './web-url.js';
 import { isSpecialRole } from './special-roles.js';
 import { documentMenus, type Origin } from './file-menu.js';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +20,7 @@ import {
 } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import electronSquirrelStartup from 'electron-squirrel-startup';
 import {
   CURRENT_SCHEMA_VERSION,
@@ -166,6 +167,28 @@ function requestOpen(db: TextothequeDatabase, origin: Origin, id: number) {
 }
 
 function registerIpcHandlers(): void {
+  registerIpcHandler('web:open', async (event, address: unknown) => {
+    const target = resolveRendererTarget(app.isPackaged, __dirname);
+    const expected = target.kind === 'url' ? new URL(target.value).href : pathToFileURL(target.value).href;
+    const frame = event.senderFrame;
+    const destination = webDestination(address);
+    if (!destination || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+        !frame || frame !== event.sender.mainFrame || frame.url !== expected || helpOpen || diagnosticOpen) {
+      log.record('IPC', 'web:open', 'cible', 'WEB_REFUSED');
+      return false;
+    }
+    const operation = randomUUID();
+    const start = Date.now();
+    log.record('IPC', 'web:open', 'demande', 'PENDING', operation, start);
+    try {
+      await shell.openExternal(destination);
+      log.record('IPC', 'web:open', 'exécution', 'WEB_ACCEPTED', operation, start);
+      return true;
+    } catch {
+      log.record('IPC', 'web:open', 'exécution', 'WEB_FAILED', operation, start);
+      return false;
+    }
+  });
   registerIpcHandler('special:begin', (_event, role: SpecialDocumentRole, library: string, id: number | null) => {
     const db = getDatabase();
     if (!isSpecialRole(role) || !library || !db.isCurrentLibraryPath(library) ||

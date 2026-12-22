@@ -1391,6 +1391,19 @@ h2 {
   padding: var(--editor-padding);
 }
 
+.web-open-error {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  z-index: 1;
+  background: var(--surface);
+  color: var(--danger);
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 8px;
+  pointer-events: none;
+}
+
 .content-editor:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--focus-halo);
