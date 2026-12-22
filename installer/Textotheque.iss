@@ -38,7 +38,8 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 WelcomeLabel1=Bienvenue dans Textothèque
 WelcomeLabel2=Écrire et retrouver ses textes.%n%nCet assistant va installer Textothèque sur votre ordinateur.%n%nPour continuer, cliquez sur Suivant.
 FinishedHeadingLabel=Fin de l’installation de Textothèque
-FinishedLabel=Textothèque est installée. Cliquez sur Terminer pour fermer l’assistant.
+FinishedLabel=Textothèque est installée.
+ClickFinish=Cliquez sur Terminer pour fermer l’assistant.
 
 [Tasks]
 Name: "desktop"; Description: "Créer un raccourci sur le &Bureau"
@@ -148,6 +149,14 @@ begin
     WizardForm.WelcomeLabel2.Caption := 'Textothèque 0.1.31 sera remplacée après sauvegarde. Fermez-la avant de continuer. Au premier lancement, vous pourrez accepter ou refuser la migration de votre bibliothèque.';
     if not RegKeyExists(HKCU, NewKey) then
       if Owned(ExpandConstant('{userdesktop}\Textotheque.lnk'), OldRoot + '\Textotheque.exe') then WizardSelectTasks('desktop') else WizardSelectTasks('!desktop');
+  end;
+end;
+
+procedure CurPageChanged(Page: Integer);
+begin
+  if Page = wpFinished then begin
+    WizardForm.RunList.Height := ScaleY(32);
+    WizardForm.RunList.Top := WizardForm.FinishedPage.ClientHeight - WizardForm.RunList.Height - ScaleY(12);
   end;
 end;
 
