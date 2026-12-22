@@ -45,7 +45,7 @@ Name: "desktop"; Description: "Créer un raccourci sur le &Bureau"
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Excludes: "\Textotheque.exe"; Flags: ignoreversion recursesubdirs
-Source: "{#Payload}\Textotheque.exe"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: RetireSquirrel
+Source: "{#Payload}\Textotheque.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Textothèque"; Filename: "{app}\Textotheque.exe"; AppUserModelID: "McSkys.Textotheque"; Flags: uninsneveruninstall
@@ -78,6 +78,19 @@ begin
     RaiseException('Raccourci verrouillé. Fermez les applications et réessayez.');
 end;
 
+function OpenExclusive(Name: String; Access, Share, Security, Disposition, Flags, Template: Cardinal): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function ReleaseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function Available(Name: String): Boolean;
+var Handle: THandle;
+begin
+  Handle := OpenExclusive(Name, $80000000, 0, 0, 3, 0, 0);
+  Result := Handle <> THandle(-1);
+  if Result then ReleaseHandle(Handle);
+end;
+
 function Running: Boolean;
 var Locator, Service, Processes: Variant;
 begin
@@ -97,7 +110,7 @@ begin
       if (Entry.Attributes and $400) <> 0 then exit;
       if (Entry.Name <> '.') and (Entry.Name <> '..') and (Entry.Name <> 'packages') and
          (Entry.Name <> 'app-0.1.31') and (Entry.Name <> 'Update.exe') and
-         (Entry.Name <> 'app.ico') and (Entry.Name <> 'Textotheque.exe') then exit;
+         (Entry.Name <> 'Squirrel-Shortcut.log') and (Entry.Name <> 'app.ico') and (Entry.Name <> 'Textotheque.exe') then exit;
     until not FindNext(Entry);
     Result := True;
   finally
@@ -123,7 +136,8 @@ end;
 function InitializeSetup: Boolean;
 begin
   OldRoot := ExpandConstant('{localappdata}\Textotheque');
-  Legacy := RegKeyExists(HKCU, OldKey) or FileExists(OldRoot + '\Update.exe') or FileExists(OldRoot + '\Textotheque.exe');
+  Legacy := RegKeyExists(HKCU, OldKey) or FileExists(OldRoot + '\Textotheque.exe') or
+    (FileExists(OldRoot + '\Update.exe') and not FileExists(OldRoot + '\.dead'));
   Result := not Legacy or ValidLegacy;
   if not Result then SuppressibleMsgBox('Installation précédente non reconnue. Aucun retrait effectué.', mbError, MB_OK, IDOK);
 end;
@@ -143,10 +157,12 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Code: Integer; Target, TempExe: String;
+var Code, I: Integer; Target, TempExe: String; FreeSpace, Total: Cardinal;
 begin
   Result := 'Fermez Textothèque et réessayez. Aucun arrêt forcé.';
   if Running then exit;
+  Result := 'Espace insuffisant pour la copie de sécurité et le programme.';
+  if not GetSpaceOnDisk(ExpandConstant('{localappdata}'), True, FreeSpace, Total) or (FreeSpace < 1024) then exit;
   Result := 'Destination ou raccourci non reconnu. Installation interrompue.';
   Target := ExpandConstant('{app}\Textotheque.exe');
   if (CompareText(ExpandConstant('{app}'), ExpandConstant('{localappdata}\Programs\Textotheque')) <> 0) or
@@ -161,27 +177,30 @@ begin
     TempExe := ExpandConstant('{tmp}\') + '{app}\Textotheque.exe';
     if not Exec(TempExe, '--backup-before-inno --user-data-dir="' + ExpandConstant('{tmp}\session') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then exit;
     Log('Sauvegarde de reprise vérifiée');
+    Result := 'Installation précédente modifiée ou ouverte.';
+    if Running or not ValidLegacy or not Available(OldRoot + '\Update.exe') or
+       not Available(OldRoot + '\Textotheque.exe') or not Available(OldRoot + '\app-0.1.31\Textotheque.exe') then exit;
+    if not GetSpaceOnDisk(ExpandConstant('{localappdata}'), True, FreeSpace, Total) or (FreeSpace < 512) then exit;
+    Result := 'Retrait incomplet. Conservez la sauvegarde et vérifiez les applications installées.';
+    if not Exec(OldRoot + '\Update.exe', '--uninstall -s', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then exit;
+    for I := 1 to 120 do begin
+      if not RegKeyExists(HKCU, OldKey) and not FileExists(OldRoot + '\Textotheque.exe') and
+         (not FileExists(OldRoot + '\Update.exe') or FileExists(OldRoot + '\.dead')) then break;
+      Sleep(250);
+    end;
+    if RegKeyExists(HKCU, OldKey) or FileExists(OldRoot + '\Textotheque.exe') or
+       (FileExists(OldRoot + '\Update.exe') and not FileExists(OldRoot + '\.dead')) then exit;
+    Log('Retrait Squirrel confirmé. Lanceur et inscription absents.');
+    Legacy := False;
+    RemoveOwned(ExpandConstant('{userdesktop}\Textotheque.lnk'), OldRoot + '\Textotheque.exe');
+    RemoveOwned(ExpandConstant('{userprograms}\David\Textotheque.lnk'), OldRoot + '\Textotheque.exe');
   end;
   Result := '';
 end;
 
-procedure RetireSquirrel;
-var Code, I: Integer;
+procedure CurStepChanged(Step: TSetupStep);
 begin
-  if Legacy then begin
-    if Running or not ValidLegacy then RaiseException('Installation précédente modifiée ou ouverte.');
-    if not Exec(OldRoot + '\Update.exe', '--uninstall -s', OldRoot, SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      RaiseException('Retrait incomplet. Conservez la sauvegarde et vérifiez les applications installées.');
-    for I := 1 to 120 do begin
-      if not RegKeyExists(HKCU, OldKey) and not FileExists(OldRoot + '\Textotheque.exe') and not FileExists(OldRoot + '\Update.exe') then break;
-      Sleep(250);
-    end;
-    if RegKeyExists(HKCU, OldKey) or FileExists(OldRoot + '\Textotheque.exe') or FileExists(OldRoot + '\Update.exe') then
-      RaiseException('Retrait non confirmé. Attendez la fin du retrait puis relancez le programme d’installation.');
-    RemoveOwned(ExpandConstant('{userdesktop}\Textotheque.lnk'), OldRoot + '\Textotheque.exe');
-    RemoveOwned(ExpandConstant('{userprograms}\David\Textotheque.lnk'), OldRoot + '\Textotheque.exe');
-  end;
-  if not WizardIsTaskSelected('desktop') then
+  if (Step = ssPostInstall) and not WizardIsTaskSelected('desktop') then
     RemoveOwned(ExpandConstant('{userdesktop}\Textothèque.lnk'), ExpandConstant('{app}\Textotheque.exe'));
 end;
 
@@ -198,4 +217,3 @@ begin
     RemoveOwned(ExpandConstant('{userprograms}\Textothèque.lnk'), ExpandConstant('{app}\Textotheque.exe'));
   end;
 end;
-
