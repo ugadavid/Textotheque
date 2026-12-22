@@ -1,3 +1,4 @@
+import { loadSettings, saveSettings } from './substitution-store.js';
 import { webDestination } from './web-url.js';
 import { isSpecialRole } from './special-roles.js';
 import { documentMenus, type Origin } from './file-menu.js';
@@ -79,6 +80,7 @@ const log = new DiagnosticLog(path.join(testRoot ?? process.env.LOCALAPPDATA ?? 
   testRoot ? JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version : app.getVersion());
 let diagnosticOpen = false;
 let helpOpen = false;
+let substitutionsOpen = false;
 let closeApproved = false;
 let documentExportAvailable = false;
 let lineNumbersVisible = false;
@@ -166,14 +168,52 @@ function requestOpen(db: TextothequeDatabase, origin: Origin, id: number) {
   }
 }
 
+function trustedRenderer(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>) {
+  const target = resolveRendererTarget(app.isPackaged, __dirname);
+  const expected = target.kind === 'url' ? new URL(target.value).href : pathToFileURL(target.value).href;
+  const frame = event.senderFrame;
+  return mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents &&
+    frame && frame === event.sender.mainFrame && frame.url === expected;
+}
+
 function registerIpcHandlers(): void {
+  const settingsFile = path.join(activeUserDataPath, 'substitutions.json');
+  let pending: { id: string; start: number } | undefined;
+  registerIpcHandler('substitutions:read', event => {
+    if (!trustedRenderer(event)) throw Error();
+    return loadSettings(settingsFile);
+  });
+  registerIpcHandler('substitutions:write', (event, previous: unknown, next: unknown) => {
+    if (!trustedRenderer(event) || !substitutionsOpen) throw Error();
+    const id = randomUUID(), start = Date.now();
+    log.record('IPC', 'substitutions:write', 'demande', 'PENDING', id, start);
+    try {
+      const settings = saveSettings(settingsFile, previous, next);
+      pending = { id, start };
+      log.record('IPC', 'substitutions:write', 'relecture', 'PENDING', id, start);
+      return { id, settings };
+    } catch {
+      log.record('IPC', 'substitutions:write', 'écriture', 'SETTINGS_FAILED', id, start);
+      return null;
+    }
+  });
+  ipcMain.on('substitutions:result', (event, result: unknown, id: unknown) => {
+    if (!trustedRenderer(event)) return;
+    if (result === 'cancel') log.record('Interface', 'substitutions:write', 'annulation', 'SETTINGS_CANCELLED');
+    else if (result === 'failed') log.record('Interface', 'substitutions:apply', 'traitement', 'MISMATCH');
+    else if (pending && id === pending.id) {
+      log.record('Interface', 'substitutions:write', 'validation', result === 'active' ? 'ACTIVE' : 'MISMATCH', id, pending.start);
+      pending = undefined;
+    }
+  });
+  registerIpcHandler('substitutions:modal', (event, open: boolean) => {
+    if (!trustedRenderer(event) || typeof open !== 'boolean') return;
+    substitutionsOpen = open;
+    refreshApplicationMenu();
+  });
   registerIpcHandler('web:open', async (event, address: unknown) => {
-    const target = resolveRendererTarget(app.isPackaged, __dirname);
-    const expected = target.kind === 'url' ? new URL(target.value).href : pathToFileURL(target.value).href;
-    const frame = event.senderFrame;
     const destination = webDestination(address);
-    if (!destination || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
-        !frame || frame !== event.sender.mainFrame || frame.url !== expected || helpOpen || diagnosticOpen) {
+    if (!destination || !trustedRenderer(event) || helpOpen || diagnosticOpen || substitutionsOpen) {
       log.record('IPC', 'web:open', 'cible', 'WEB_REFUSED');
       return false;
     }
@@ -613,6 +653,7 @@ function refreshApplicationMenu(): void {
         click: () => mainWindow?.webContents.send('tools:toggle-characters') },
         { label: 'Calculatrice…', accelerator: 'CommandOrControl+Shift+C',
           click: () => mainWindow?.webContents.send('tools:open-calculator') },
+        { label: 'Substitutions…', click: () => mainWindow?.webContents.send('substitutions:open') },
         { label: 'Diagnostic…', click: () => mainWindow?.webContents.send('diagnostic:open') }],
     },
   ];
@@ -630,6 +671,10 @@ function refreshApplicationMenu(): void {
     })),
   };
   // Removing background commands from the modal menu also suspends their native accelerators.
+  if (substitutionsOpen) {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([...template, help].map(({label}) => ({label,enabled:false,submenu:[]}))));
+    return;
+  }
   if (diagnosticOpen) {
     const tools = template.find(entry => entry.label === 'Outils')!;
     const diagnostic = (tools.submenu as MenuItemConstructorOptions[]).find(entry => entry.label === 'Diagnostic…')!;
@@ -662,7 +707,8 @@ async function createWindow(show = true): Promise<void> {
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
-    if (helpOpen || diagnosticOpen) {
+    if (helpOpen || diagnosticOpen || substitutionsOpen) {
+      substitutionsOpen = false;
       diagnosticOpen = false;
       helpOpen = false;
       refreshApplicationMenu();

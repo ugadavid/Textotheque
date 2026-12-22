@@ -37,6 +37,8 @@ La gravité est indépendante du résultat. Les erreurs IPC centralisées et que
 
 Pour **Ctrl + clic** sur une adresse web, `web:open` suit la remise au système. Une demande non autorisée donne `WEB_REFUSED`. Après validation, `PENDING` reste sans verdict si la réponse manque. `WEB_FAILED` indique un échec de la remise et `WEB_ACCEPTED` indique que le système a accepté la demande. Ce dernier résultat ne confirme ni l’affichage du navigateur ni le chargement de la page. L’adresse et le détail de l’exception sont exclus des traces. Un geste abandonné ne demande aucune ouverture.
 
+Pour **Outils → Substitutions…**, `substitutions:write` reste en attente jusqu’à la confirmation du renderer. `ACTIVE` confirme que les règles relues correspondent à la demande et sont devenues actives. `SETTINGS_CANCELLED` désigne une annulation, `SETTINGS_FAILED` une écriture non confirmée et `MISMATCH` un écart. En cas d’échec, gardez le panneau ouvert pour réessayer. Un fichier illisible au démarrage suspend le moteur et reste intact. `substitutions:apply` signale un remplacement impossible. Aucune trace de frappe ordinaire, de déclencheur ni de modèle.
+
 ## Conservation et limites
 
 Les limites sont configurées dans `electron/diagnostic.ts`. Un fichier JSONL UTF-8 par session, renouvelé au changement de jour UTC ou à 512 Kio. Au démarrage et à la rotation, suppression des seuls fichiers gérés dans cet environnement au-delà de 14 jours ou de 8 Mio cumulés. Le journal est local, lisible par les comptes autorisés par Windows. Il est indépendant des sauvegardes de bibliothèque.

@@ -1,3 +1,4 @@
+import { useSubstitutions, SubstitutionDialog } from './components/Substitutions';
 import { isSpecialRole, specialTitles, type SpecialDocumentRole } from '../electron/special-roles';
 import SpecialButton from './components/SpecialButton';
 import { flushSync } from 'react-dom';
@@ -319,6 +320,7 @@ export default function App() {
   const libraryGeneration = useRef(0);
   const editorContextRef = useRef(0);
   const nextSaveRequestRef = useRef(0);
+  const substitutions = useSubstitutions();
   const latestDraftRef = useRef<DocumentSaveSnapshot | null>(null);
   const latestTextExportRef = useRef<TextExportDraft | null>(null);
   const restoreHiddenNavigationAfterSearchRef = useRef(false);
@@ -1994,6 +1996,7 @@ export default function App() {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (document.querySelector(".substitutions[open]")) return;
       const key = event.key.toLowerCase();
       const usesCtrl = event.ctrlKey || event.metaKey;
 
@@ -2200,7 +2203,7 @@ export default function App() {
           onRenameSavedSearch={showRenameSavedSearchDialog}
           onDeleteSavedSearch={() => { void handleDeleteSavedSearch(); }}
           onOpenSavedSearch={(id) => { void handleOpenSavedSearch(id); }}
-        /> : <EditorPane
+        /> : <EditorPane substitutions={substitutions.active}
           key={JSON.stringify([libraryInfo?.path, selectedDocument?.id])}
           lineNumbers={lineNumbers}
           documentFindRef={documentFindRef}
@@ -2271,6 +2274,8 @@ export default function App() {
         /> : null}
       </main>
       <DiagnosticDialog blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
+      <SubstitutionDialog state={substitutions} title={selectedDocument && !listVisible ? title : undefined}
+        blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
       <HelpDialog blocked={Boolean(confirmDialog || savedSearchNameDialog || editingFolderId !== null || libraryOpenState !== 'idle')} />
       <Calculator blocked={Boolean(confirmDialog || savedSearchNameDialog || libraryOpenState !== 'idle')}
         editable={Boolean(selectedDocument && !selectedDocumentIsDeleted && !listVisible)}

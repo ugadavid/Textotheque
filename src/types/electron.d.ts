@@ -1,3 +1,4 @@
+import type { Settings } from '../../electron/substitutions';
 import type { HelpRequest } from './help';
 import type { EditAction, EditTarget } from './edit-menu';
 import type { DocumentInput, Folder, SpecialDocumentRole, TextDocument } from './document';
@@ -11,6 +12,11 @@ import type { FileMenuAction, TextExportDraft, TextExportResult } from './text-e
 declare global {
   interface Window {
     textotheque: {
+      onSubstitutions: (callback: () => void) => () => void;
+      substitutionsModal: (open: boolean) => Promise<void>;
+      readSubstitutions: () => Promise<Settings>;
+      writeSubstitutions: (previous: Settings, next: Settings) => Promise<{ id: string; settings: Settings } | null>;
+      substitutionResult: (result: 'cancel' | 'failed' | 'active' | 'mismatch', id?: string) => void;
       onDiagnostic: (callback: () => void) => () => void;
       openWebUrl: (address: string) => Promise<boolean>;
       diagnosticView: (cutoff?: number) => Promise<import('./diagnostic').DiagnosticView>;

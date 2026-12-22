@@ -56,6 +56,10 @@ function HelpContent({ tab, schema, packaged }: HelpRequest) {
       <p>La recherche parcourt toute la bibliothèque. Ses critères avancés permettent, par exemple, de limiter les résultats à un dossier ou à un statut. Dans un document ouvert, vous pouvez parcourir directement les occurrences d’un mot.</p>
       <p>Dans le corps du texte, maintenez Ctrl au-dessus d’une adresse HTTP, HTTPS ou commençant par www. Quand la main apparaît, cliquez pour ouvrir la page dans le navigateur par défaut.</p>
       <p>Dans Fichier, Récents reprend les 15 derniers documents ouverts dans la bibliothèque active. Favoris retrouve tous les textes marqués avec l’étoile du volet Info. Les deux listes excluent la Corbeille.</p>
+      <h2>Substitutions pendant la frappe</h2>
+      <p>Dans Outils → Substitutions…, ajoutez ou modifiez une règle pour toutes les bibliothèques de ce profil. Choisissez le début d’un mot, la première colonne après Entrée ou une position quelconque. Décochez « Règle active » puis validez pour désactiver une règle.</p>
+      <p>Tapez --- en début de ligne pour insérer un en-tête. Les boutons du modèle insèrent {'{titre}'}, {'{date}'} et {'{heure}'} à la position du curseur. Le titre et l’heure locale restent ceux de la frappe. Doublez les accolades pour les écrire littéralement.</p>
+      <p>Les ligatures agissent partout, même dans « coexister » qui devient « cœxister ». Ctrl+Z restitue immédiatement la saisie originale, y compris les quatre lettres de oeoe après Œ.</p>
       <p>Dans Outils → Diagnostic…, ouvrez le dossier des logs ou dépliez une opération pour en copier le détail. « Quelque chose n’a pas fonctionné » fige les deux minutes précédant le clic. Relisez votre description et retirez les traces si besoin. La copie reste locale, sans envoi. En mode dégradé, les nouvelles traces disparaissent à la fermeture.</p>
       <p>Le menu Fichier permet d’exporter le texte courant. Pour sauvegarder toute la bibliothèque, utilisez « Sauvegarder une copie… » dans le menu Bibliothèque.</p>
     </>;

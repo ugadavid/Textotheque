@@ -62,6 +62,7 @@ async function checkHelp(win) {
   await read(`(() => {const e=${editor};Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Une ligne fictive');e.dispatchEvent(new Event('input',{bubbles:true}));e.focus();e.setSelectionRange(2,7,'backward');})()`);
   await wait("!!document.querySelector('.title-dirty-marker')", 'Brouillon modifié');
   await open(0,'presentation');
+  assert.ok(await read("document.querySelector('.help-dialog').textContent.includes('Outils → Substitutions…')"));
   assert.ok(await read("!!document.querySelector('.title-dirty-marker')"));
   key('Escape');
   await closed();

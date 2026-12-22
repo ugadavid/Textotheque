@@ -11,6 +11,8 @@ app
       userVersion: 6,
       isTextotheque: true,
     }));
+    ipcMain.handle('substitutions:read', () => ({version:1,enabled:true,rules:[]}));
+    ipcMain.handle('substitutions:write', (_event, previous, next) => previous.enabled ? {id:'test',settings:next} : null);
     ipcMain.handle('web:open', (_event, address) => address === 'https://example.org/');
     let exportAvailable = false;
     ipcMain.handle('file:set-export-available', (_event, available) => {
@@ -186,6 +188,9 @@ app
       (async () => {
         const api = window.textotheque;
         if (!api) return { ok: false, reason: 'window.textotheque missing' };
+        const rules = await api.readSubstitutions();
+        const result = await api.writeSubstitutions(rules, {...rules,enabled:false});
+        if (result?.settings.enabled !== false) throw Error('API substitutions indisponible');
         if (!(await api.openWebUrl('https://example.org/'))) throw Error('API web indisponible');
         if (typeof api.getLibraryInfo !== 'function') return { ok: false, reason: 'getLibraryInfo missing' };
         if (typeof api.backupLibrary !== 'function') return { ok: false, reason: 'backupLibrary missing' };

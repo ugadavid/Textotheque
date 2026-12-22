@@ -1,3 +1,4 @@
+import type { Settings } from './substitutions.js';
 import type { HelpRequest } from '../src/types/help.js';
 import type { EditAction, EditTarget } from '../src/types/edit-menu.js';
 import type {
@@ -22,6 +23,17 @@ import type { SearchMenuAction, SearchMenuState } from './search-menu.js';
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const api = {
+  onSubstitutions: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('substitutions:open', listener);
+    return () => { ipcRenderer.removeListener('substitutions:open', listener); };
+  },
+  substitutionsModal: (open: boolean): Promise<void> => ipcRenderer.invoke('substitutions:modal', open),
+  readSubstitutions: (): Promise<Settings> => ipcRenderer.invoke('substitutions:read'),
+  writeSubstitutions: (previous: Settings, next: Settings): Promise<{ id: string; settings: Settings } | null> =>
+    ipcRenderer.invoke('substitutions:write', previous, next),
+  substitutionResult: (result: 'cancel' | 'failed' | 'active' | 'mismatch', id?: string) =>
+    ipcRenderer.send('substitutions:result', result, id),
   openWebUrl: (address: string): Promise<boolean> => ipcRenderer.invoke('web:open', address),
   onDiagnostic: (callback: () => void) => {
     const listener = () => callback();

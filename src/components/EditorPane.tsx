@@ -1,3 +1,5 @@
+import { trackSubstitutions } from '../services/editor-substitutions';
+import type { Settings } from '../../electron/substitutions';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
 import { trackWebLinks } from '../services/editor-web-links';
 import { EditorLines } from './EditorLines';
@@ -6,6 +8,7 @@ import type { TextDocument } from '../types/document';
 import { persistEditorPositions, type EditorPosition } from '../services/editor-positions';
 
 interface EditorPaneProps {
+  substitutions?: Settings;
   lineNumbers: boolean;
   documentFindRef: React.RefObject<DocumentFindHandle>;
   positions: Map<number, EditorPosition>;
@@ -35,15 +38,30 @@ interface EditorPaneProps {
   onRestore: () => void;
 }
 
-interface ContentEditorProps extends Pick<EditorPaneProps, 'documentFindRef' | 'positions' | 'libraryPath' | 'capturePositionRef' | 'insertTextRef' | 'content' | 'isDeleted' | 'onContentChange'> {
+interface ContentEditorProps extends Pick<EditorPaneProps, 'title' | 'substitutions' | 'documentFindRef' | 'positions' | 'libraryPath' | 'capturePositionRef' | 'insertTextRef' | 'content' | 'isDeleted' | 'onContentChange'> {
   documentId: number;
   contentEditorRef: React.RefObject<HTMLTextAreaElement>;
 }
 
-function ContentEditor({ contentEditorRef, documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
+function ContentEditor({ title, substitutions, contentEditorRef, documentFindRef, documentId, positions, libraryPath, capturePositionRef, insertTextRef, content, isDeleted, onContentChange }: ContentEditorProps) {
   const pendingCaretPositionRef = useRef<number | null>(null);
   const initialPosition = useRef<EditorPosition>();
   const links = useRef<ReturnType<typeof trackWebLinks>>();
+  const currentTitle = useRef(title);
+  currentTitle.current = title;
+  const [substitutionError, setSubstitutionError] = useState(false);
+  useLayoutEffect(() => {
+    if (!substitutions?.enabled || isDeleted) return;
+    return trackSubstitutions(contentEditorRef.current!, substitutions, () => currentTitle.current, () => {
+      setSubstitutionError(true);
+      window.textotheque.substitutionResult('failed');
+    });
+  }, [substitutions, isDeleted, contentEditorRef, documentId, libraryPath]);
+  useLayoutEffect(() => {
+    if (!substitutionError) return;
+    const timer = window.setTimeout(() => setSubstitutionError(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [substitutionError]);
   const [webError, setWebError] = useState(false);
 
   useLayoutEffect(() => {
@@ -135,6 +153,7 @@ function ContentEditor({ contentEditorRef, documentFindRef, documentId, position
   }
 
   return <>
+    {substitutionError && <span className="web-open-error" role="alert">Substitution impossible. Saisie conservée.</span>}
     {webError && <span className="web-open-error" role="alert">Impossible d’ouvrir cette adresse dans le navigateur.</span>}
     <textarea
       ref={contentEditorRef}
@@ -151,7 +170,7 @@ function ContentEditor({ contentEditorRef, documentFindRef, documentId, position
 }
 
 export default function EditorPane({
-  lineNumbers,
+  lineNumbers, substitutions,
   documentFindRef,
   positions,
   libraryPath,
@@ -260,7 +279,7 @@ export default function EditorPane({
       {error ? <p className="error-message">{error}</p> : null}
       {notice ? <p className="success-message" role="status">{notice}</p> : null}
       {document ? <EditorLines visible={lineNumbers} content={content} editor={contentEditorRef}>
-        <ContentEditor
+        <ContentEditor title={title} substitutions={substitutions}
           contentEditorRef={contentEditorRef}
           documentFindRef={documentFindRef}
           documentId={document.id}
