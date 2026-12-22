@@ -865,7 +865,7 @@ jour 2
 → M2.sqlite rouverte
 ```
 
-Le registre durable fournit le chemin de cette dernière bibliothèque.
+Le registre durable fournit le chemin de cette dernière bibliothèque. Depuis 073, si elle nécessite une migration reconnue, le démarrage demande l’accord avant toute activation, sauvegarde puis vérifie la copie avant ouverture. Refus ou échec interrompent le démarrage sans enregistrer une autre bibliothèque. Cette protection concerne aussi la base par défaut quand elle doit être ouverte.
 
 ## Si la dernière bibliothèque est absente ou impossible à ouvrir
 

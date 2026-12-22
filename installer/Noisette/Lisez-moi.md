@@ -26,9 +26,9 @@ Les deux originaux sont les rendus PNG du choix B de `Textotheque-Mascottes.html
 
 ## Préparation de la livraison Windows
 
-Depuis la 0.1.32, le portrait et l’ICO alimentent `assets/branding`, Forge et Squirrel. L’aide utilise directement le PNG Windows de 64 px. L’assistant reste à intégrer lors de la transition vers Inno Setup. Voir la [distribution Windows](../../docs/DISTRIBUTION_WINDOWS.md) et le [runbook](../../docs/RELEASE_WINDOWS_RUNBOOK.md).
+Depuis la 0.1.32, le portrait et l’ICO alimentent `assets/branding`, Forge et Inno Setup. L’aide utilise directement le PNG Windows de 64 px. L’assistant français utilise les variantes du kit depuis la mission 073. Voir la [distribution Windows](../../docs/DISTRIBUTION_WINDOWS.md) et le [runbook](../../docs/RELEASE_WINDOWS_RUNBOOK.md).
 
-Si Inno Setup est retenu, depuis un script dans `installer`, utiliser `Noisette\Windows\Textotheque.ico` pour `SetupIconFile`, `Noisette\Assistant\Cachette-*.png` pour `WizardImageFile` et `Noisette\Assistant\Noisette-*.png` pour `WizardSmallImageFile`. Garder l’accueil et la fin visibles. Laisser les maquettes, les sources et le manifeste de contrôle hors du programme installé.
+Depuis le script dans `installer`, utiliser `Noisette\Windows\Textotheque.ico` pour `SetupIconFile`, `Noisette\Assistant\Cachette-*.png` pour `WizardImageFile` et `Noisette\Assistant\Noisette-*.png` pour `WizardSmallImageFile`. Garder l’accueil et la fin visibles. Laisser les maquettes, les sources et le manifeste de contrôle hors du programme installé.
 
 ![Maquette de la fin de l’installation et du raccourci sur le Bureau](Textotheque-Fin.png)
 

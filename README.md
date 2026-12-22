@@ -87,13 +87,13 @@ npm run dev              → Textotheque DEV → %APPDATA%\Textotheque-Dev → V
 Textotheque installée    → Textotheque     → %APPDATA%\Textotheque     → renderer local file://
 ```
 
-Le développement ne lit ni ne copie automatiquement les données STABLE. Pour produire l’installateur Windows Squirrel :
+Le développement ne lit ni ne copie automatiquement les données STABLE. Pour produire l’installateur Windows Inno Setup :
 
 ```powershell
 npm.cmd run make:win
 ```
 
-Le livrable principal est `out\make\squirrel.windows\x64\Textotheque Setup.exe`. Le workflow complet et les limites de la distribution locale non signée sont décrits dans `docs/DISTRIBUTION_WINDOWS.md`.
+Le livrable principal est `out\inno-<id>\Textotheque-Inno-<version>-x64.exe`. Le workflow complet et les limites de la distribution locale non signée sont décrits dans `docs/DISTRIBUTION_WINDOWS.md`.
 
 ## 4. Objectif V0.1
 

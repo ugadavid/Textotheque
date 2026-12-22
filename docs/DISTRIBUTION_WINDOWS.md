@@ -31,44 +31,28 @@ Après réussite, depuis la racine du dépôt, lancer la fabrication.
 npm.cmd run release:win
 ```
 
-Cette commande appelle `make:win` (TypeScript, Vite, ASAR, module natif et Squirrel), vérifie le numéro de version et le paquet référencé dans `RELEASES`, puis copie le Setup, le paquet complet et `RELEASES` dans `dist-release/Textotheque-<version>/`. Le manifeste JSON local donne l’heure UTC, le commit, l’état de l’arbre, les tailles et les SHA-256. Contrôler une sortie construite avec `dirty: false`. Une nouvelle fabrication peut avoir un hash différent. Le hash de référence appartient au binaire effectivement qualifié. Les sorties de 052 restent sur CODEX_VM.
+Forge assemble le package x64, puis ISCC compile [l’assistant](../installer/Textotheque.iss). Installer Inno Setup 7 (7.1.1 éprouvé), avec le français, dans `%LOCALAPPDATA%\Programs\InnoSetup7` ou définir `ISCC` avec le chemin absolu du compilateur. Python 3 vérifie les ressources Windows. L’utilisateur final n’a besoin ni de ces outils ni du réseau. Voir le [runbook](RELEASE_WINDOWS_RUNBOOK.md) pour le gel et le manifeste.
 
-## Mise à jour d’une STABLE existante
+## Contrat Windows
 
-Cette procédure est réservée à une intervention ultérieure autorisée par le mainteneur.
+- Installation par utilisateur sous `%LOCALAPPDATA%\Programs\Textotheque`. L’AppId Inno `McSkys.Textotheque.Windows` reste constant. L’inscription de retrait HKCU se termine par `McSkys.Textotheque.Windows_is1`. Le profil et les bases restent en dehors du programme.
+- Le menu Démarrer et, selon le choix mémorisé, le Bureau visent directement `Textotheque.exe`. Le shell associe les deux liens et la fenêtre à `McSkys.Textotheque`. La DEV utilise `McSkys.Textotheque.Dev` pour séparer son bouton. L’ancienne association `com.squirrel.Textotheque.Textotheque` désignait aussi les liens cuivre. Ne jamais purger les caches ou supprimer des épingles automatiquement.
+- Le [kit de Noisette](../installer/Noisette/Lisez-moi.md) alimente l’ICO externe, l’EXE, le Setup, le retrait, F1 et les illustrations de l’assistant. Le dossier du kit reste hors du package. La case de lancement est indépendante du choix Bureau. Le mode silencieux ne lance pas l’éditeur.
 
-1. Relever la version installée, la bibliothèque active et son emplacement réel. Depuis **Bibliothèque → Sauvegarder une copie…**, créer un snapshot vérifié pour chaque bibliothèque précieuse. Sauvegarder d’abord les modifications du document en cours.
-2. Fermer Textothèque normalement et attendre la fin de ses processus. Conserver séparément la sauvegarde, une copie du profil fermé si les préférences doivent aussi pouvoir être restaurées, et le Setup de la version en place s’il est disponible. Cette sauvegarde constitue le filet de sécurité de l’utilisateur.
-3. Vérifier la provenance, la version, le nom de package Squirrel `Textotheque` et le SHA-256 du nouveau Setup par rapport au manifeste validé. Sous PowerShell, utiliser `Get-FileHash -LiteralPath '.\Textotheque Setup.exe' -Algorithm SHA256`.
-4. Exécuter le nouveau Setup sous le même compte Windows, directement sur l’installation en place. Attendre la fin de Squirrel, puis relancer depuis le raccourci habituel du menu Démarrer.
-5. Contrôler la version en barre d’état, l’unique entrée Windows et la bibliothèque active. Vérifier quelques documents et dossiers, le TODO, les recherches, les bibliothèques connues et les préférences. Garder les anciens artefacts et les sauvegardes jusqu’à validation.
+## Première transition et mises à jour
 
-### En cas d’échec
+1. Depuis 0.1.31, enregistrer les brouillons, noter les chemins et créer des sauvegardes manuelles vérifiées de la base par défaut et de l’externe éventuelle. Revenir à la bibliothèque souhaitée. Fermer Textothèque et conserver une copie du profil fermé ainsi que l’ancien Setup.
+2. Exécuter le nouvel assistant sous le même compte. Le retrait automatique est limité à la 0.1.31 Squirrel livrée en 064. Il vérifie la déclaration HKCU, les chemins, les empreintes des trois exécutables, les liens, l’absence d’éditeur et les verrous principaux. Toute variante inconnue impose un diagnostic. Ne pas contourner ces contrôles.
+3. Avant le retrait, le programme extrait en zone temporaire crée sous `%APPDATA%\Textotheque-reprise-*` les snapshots SQLite v5 vérifiés de la base par défaut et de la dernière active ainsi qu’une copie des préférences utiles et du registre. Seul un dossier avec `reprise.json` indique une opération terminée. Ne jamais publier ces fichiers. Aucun SQL dans l’assistant.
+4. Le désinstalleur historique retire le programme sous `%LOCALAPPDATA%\Textotheque`. Attendre la disparition de son inscription et du lanceur. Un reliquat marqué `.dead` peut attendre le nettoyage Windows. Ne jamais y installer Inno. Une mise à jour Inno réutilise le même AppId et le chemin Programs.
+5. Au lancement, y compris différé, le chemin initial est examiné avant activation. Vérifier la cible du dialogue. Annuler ferme l’application sans changer le registre. Accepter produit une nouvelle sauvegarde vérifiée à côté du fichier, puis migre uniquement la cible. Une entrée absente, étrangère ou trop récente garde le repli sûr. Vérifier F1, le chemin actif, le TODO renommé, les recherches et les préférences.
 
-Si le Setup échoue avant activation, fermer ses processus normalement et relever le message, la version dans Applications installées, les dossiers sous `%LOCALAPPDATA%\Textotheque` et, s’il existe, le journal `%LOCALAPPDATA%\SquirrelTemp\SquirrelSetup.log`. Vérifier depuis le raccourci si la version précédente démarre encore. Préserver les deux Setup et le profil avant toute réparation.
+## Diagnostic, secours et retrait
 
-Squirrel utilise un lanceur stable et des fichiers applicatifs versionnés. Il peut retirer l’ancien répertoire et son paquet. Un retour automatique à la version précédente ne fait pas partie du scénario qualifié. Toute réinstallation du programme précédent nécessite un essai séparé et une validation de compatibilité du schéma. Pour récupérer les textes, ouvrir une **copie** du snapshot vérifié depuis le menu Bibliothèque, puis contrôler ses sentinelles. La récupération du profil Chromium et du registre se fait séparément, application fermée, à partir de la copie du profil. Toute substitution à des fichiers personnels exige l’accord du mainteneur.
+- En cas d’échec, fermer l’application et conserver les sauvegardes. Examiner le journal Inno dans %TEMP% et le [diagnostic local](DIAGNOSTIC_LOCAL.md). Vérifier l’espace libre, les verrous, le chemin et la version réellement inscrite. Ne pas envoyer de journal brut. Si Squirrel reste intact, corriger la cause et relancer. Si le retrait est déjà confirmé, relancer le même Setup vérifié. En présence d’un état ambigu, arrêter et inventorier.
+- Pour revenir à 0.1.31, isoler d’abord une copie cohérente de la v6 avec ses éditions. Dans un environnement séparé, restaurer le profil fermé et des **copies** v5 du dossier de reprise, en rétablissant les chemins du registre vers ces copies. Contrôler identité TEXO, intégrité, version et sentinelles avant lancement du programme historique. Une copie de secours ne comprend pas les éditions ultérieures. Les récupérer séparément depuis la v6. Aucun downgrade de user_version, aucune ouverture de la v6 par 0.1.31.
+- Retirer par Applications installées, éditeur fermé. Les liens gérés et le programme disparaissent. Les données, préférences et sauvegardes restent. Contrôler le chemin à la réinstallation.
 
-## Rejouer le contrôle 052 sur un profil jetable
+## Licences
 
-Sur une VM dédiée, inventorier programme, profil, raccourcis, entrée Windows et processus avant de commencer. Une origine incertaine impose l’arrêt. Le rapport 052 donne le commit de référence, les sentinelles et les résultats attendus. Construire puis installer la baseline. Sur le profil de test nouvellement créé uniquement, identifier sa provenance par un fichier `qualification-052.txt` commençant par `CODEX_VM 052 - profil fictif`. Créer les données décrites dans le rapport, dont la seconde bibliothèque `Qualification-052-B.sqlite` dans le profil. Revenir à la bibliothèque principale, fermer normalement et conserver le premier relevé. Installer ensuite la candidate par-dessus, la relancer depuis le raccourci, vérifier l’interface et fermer.
-
-```powershell
-# Avant le Setup candidat, avec un dossier de destination neuf
-.\scripts\collect-stable-upgrade-snapshot.ps1 -Destination .\out\avant-052
-# Après le Setup et la relance, avec la même fixture fermée
-.\scripts\collect-stable-upgrade-snapshot.ps1 -Destination .\out\apres-052
-python scripts/check-stable-upgrade.py out/avant-052 out/apres-052
-```
-
-Le comparateur ouvre les copies en lecture seule, vérifie l’identité et l’intégrité SQLite, les lignes métier, le registre et l’identité Windows. Vérifier séparément dans le renderer les préférences présentes en baseline puis celles initialisées dans la candidate.
-
-## Identité visuelle Windows
-
-Le [kit B de Noisette](../installer/Noisette/Lisez-moi.md) fournit le portrait original et l’ICO multirésolution. Leurs copies conformes sont `assets/branding/textotheque-icon.png` (référence graphique) et `assets/branding/textotheque.ico` (Windows). Forge applique cet ICO à l’exécutable et à Squirrel Setup. La fenêtre DEV l’ouvre dans le dépôt. En STABLE, elle l’ouvre dans les ressources externes du package. Le portrait source reste dans le dépôt. Vite embarque uniquement le PNG Windows de 64 px pour l’en-tête de l’aide (34 × 34). Le raccourci utilise l’exécutable installé. Pour Applications installées, Squirrel dispose également d’une URL immuable vers le même ICO versionné. Tout remplacement de cet ICO exige la mise à jour de cette URL et une fabrication complète du Setup et des exécutables. Sur CODEX_VM, Explorer a conservé une ancienne icône de barre des tâches jusqu’au redémarrage du shell. Voir le [diagnostic 053a](../reports/053a_Icone_transparente_et_diagnostic_barre_des_taches_report.md).
-
-## Limites actuelles
-
-- Aucun serveur, port Vite ou chemin vers le dépôt source n’est requis par STABLE.
-- L’auto-update et la publication distante ne sont pas configurés.
-- La build locale n’est pas signée : Windows peut afficher un avertissement d’éditeur inconnu.
+Production locale non signée. Inno Setup © Jordan Russell et Martijn Laan, [licence conservée](../installer/INNO-LICENSE.txt). Conserver le crédit, les liens et les notices du compilateur. La licence locale autorise l’usage interne sous ces conditions. [L’éditeur](https://jrsoftware.org/isinfo.php) demande aux utilisateurs commerciaux d’acquérir une licence commerciale. Avant toute diffusion publique, vérifier les conditions commerciales et les éventuelles clés nécessaires, les droits du kit, les licences des dépendances natives et npm, les obligations de redistribution et de mise à disposition de sources, les notices Electron/Chromium et la signature Windows. Aucune diffusion publique ni mise à jour en ligne configurée.

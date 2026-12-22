@@ -23,69 +23,33 @@ Une **release** est une version destinée à être distribuée. Un **rebuild** e
 
 | Identité | Valeur à retrouver |
 | --- | --- |
-| Produit et package Squirrel / EXE / Setup | `Textotheque` / `Textotheque.exe` / `Textotheque Setup.exe` |
-| AppUserModelID Windows | `com.squirrel.Textotheque.Textotheque` |
-| Installation / profil STABLE / renderer | `%LOCALAPPDATA%\Textotheque` / `%APPDATA%\Textotheque` / local en `file://` |
-| Profil DEV | `%APPDATA%\Textotheque-Dev` |
-| ICO canonique | `assets/branding/textotheque.ico` |
+| Produit et EXE | Textotheque et Textotheque.exe |
+| AppId Inno | McSkys.Textotheque.Windows |
+| AppUserModelID STABLE et DEV | McSkys.Textotheque et McSkys.Textotheque.Dev |
+| Installation STABLE | %LOCALAPPDATA%\Programs\Textotheque |
+| Profils distincts | %APPDATA%\Textotheque et %APPDATA%\Textotheque-Dev |
+| ICO canonique | assets/branding/textotheque.ico |
 
-## 3. Fabriquer la distribution Windows
+## 3. Fabriquer sur CODEX_VM
 
-Depuis la racine du dépôt sur CODEX_VM, la commande du **build de release** est :
+Utiliser Python 3, Node, les dépendances verrouillées et ISCC 7 avec le français. [Préparation et secours](DISTRIBUTION_WINDOWS.md).
 
-```powershell
-npm.cmd run release:win
-```
+- `npm.cmd run build` compile TypeScript et Vite. `npm.cmd run package:win` compile et assemble le runtime Forge x64 avec ASAR, preload, module natif et ICO.
+- `npm.cmd run make:win` assemble puis compile l’assistant dans un dossier neuf `out/inno-<id>/`. Il contrôle les icônes de l’EXE et du Setup. Aucun lancement.
+- `npm.cmd run release:win` suit la même chaîne et passe le chemin exact au staging. Celui-ci exige une source propre et crée `dist-release/Inno-<version>-<12 caractères SHA>/` avec le Setup, manifest.json et SHA256SUMS.txt. Un dossier déjà présent bloque la copie. Préserver la sortie précédente séparément avant une nouvelle fabrication. Ne jamais rechercher un Setup par simple nom ou date.
 
-1. **Build** — TypeScript et Vite compilent le renderer et les sources Electron dans `dist` et `dist-electron`.
-2. **Packaging** — Electron Forge assemble l’application, le runtime Electron, les dépendances natives et les ressources.
-3. **Fabrication Windows / Make** — le maker Squirrel de Forge produit les **artefacts de distribution**. L’**installateur / Setup**, `Textotheque Setup.exe`, est le programme que David exécutera. Le `Textotheque-<version>-full.nupkg` contient le package complet et `RELEASES` le référence.
-4. **Staging** — le script vérifie le paquet référencé par `RELEASES`, copie ces trois fichiers dans `dist-release\Textotheque-<version>\` et crée `manifest.json`. Une nouvelle fabrication de la même version réutilise ce dossier. [Script de staging](../scripts/stage-windows-release.cjs)
+## 4. Qualifier le fichier exact
 
-## 4. Qualifier le binaire
+1. Vérifier commit, dirty false, moteur, architecture, version, date, taille et `Get-FileHash -Algorithm SHA256`. Inspecter l’ASAR, ses dépendances et les ressources externes pour exclure profils, bases, captures et sources du kit.
+2. Exécuter les contrôles ciblés `test:app-identity`, `test:runtime-profile`, `test:startup-migration`, `test:packaged-smoke` et `test:concurrent-runtime -- --show` via npm.cmd run. Comparer les deux boutons et les profils. Contrôler titres, F1, date, version en barre d’état et schéma.
+3. Uniquement sur installation fictive identifiée, inventorier le programme, les inscriptions, les liens, les processus, le profil et les chemins actifs. En cas de doute, arrêter. Tester le vrai Setup à neuf, en transition 064, en mise à jour Inno depuis un binaire distinct, puis en retrait et réinstallation. Vérifier les deux choix indépendants, annulation et mode silencieux. Pour la migration, suivre la [procédure](DISTRIBUTION_WINDOWS.md) et restaurer sur copies avant lancement. Comparer chaque base, les données, positions et préférences après relance.
+4. `npm.cmd run test:installer-smoke` compare l’EXE installé, l’ASAR et l’ICO au package avant le démarrage isolé. Vérifier séparément les cibles des liens et leur identité. Comparer les icônes à l’écran et les ressources PE avec `python scripts/check-windows-icon.py` suivi des chemins du Setup, de l’EXE et de unins000.exe. Le script contrôle aussi les 29 empreintes du kit. Ne pas conclure sur l’installation à partir du seul package.
+5. Répéter les contrôles affectés si le binaire change. Conserver les preuves, fermer les processus de test et supprimer uniquement les ressources temporaires créées pour le test.
 
-Pour une fabrication finale, partir des contrôles de 054. Adapter leur portée au changement selon le principe des tests ciblés du projet. [Règles de travail](../AGENTS.md)
+## 5. Remise uniquement au niveau C
 
-| Commande PowerShell | Preuve à relever |
-| --- | --- |
-| `npm.cmd run test:packaged-smoke` | Le package final démarre sur profil temporaire, charge le renderer local et ouvre le schéma attendu. Contrôler aussi la version en barre de statut. |
-| `npm.cmd run test:installer-smoke` | Le lanceur de la STABLE fictive **déjà installée** démarre et le raccourci existe. Ce test n’exécute pas le Setup. Si l’installation provient d’une candidate antérieure, établir la correspondance des binaires ou préciser la limite. |
-| `npm.cmd run test:app-identity` et `npm.cmd run test:runtime-profile` | Les identités, les profils DEV/STABLE et le chargement local restent cohérents. |
+Copier le Setup Inno qualifié, son manifeste, ses empreintes et une notice de transfert dans un nouveau dossier identifié par la version. Recalculer le SHA-256 après copie. Garder les binaires hors Git. Une candidate B reste sur la VM.
 
-Lire le manifeste et comparer sa version, son commit et `dirty: false` à la source gelée. Recalculer la taille et le SHA-256 de **chaque** artefact. Vérifier que le Setup contient le NUPKG attendu et que son application correspond au package testé. Inspecter le NUPKG et l’ASAR pour écarter bases SQLite, profils, rapports et captures privées.
+## 6. Installation de production réservée à David
 
-Si le schéma, les migrations ou les dépendances natives évoluent, ajouter les tests ciblés de migration, de conservation ou d’ABI Electron. Si le profil, Squirrel, les chemins ou le packaging changent, qualifier le parcours touché sur la VM. Avant toute installation ou désinstallation autorisée, inventorier le programme et le profil, établir l’origine fictive des bibliothèques et fermer Textothèque. En cas d’origine indéterminée, arrêter avant mutation. Comparer ensuite version, raccourci, entrée Windows, données et préférences. Une qualification antérieure reste utilisable pour les comportements inchangés. [Qualification de mise à jour 052](../reports/052_Qualification_mise_a_jour_STABLE_0.1.28_vers_0.1.29_report.md)
-
-### Si l’icône change
-
-Lancer `python scripts/check-windows-icon.py` seul pour vérifier les 29 empreintes du [kit Noisette](../installer/Noisette/Lisez-moi.md), le portrait, l’ICO canonique et ses dix PNG. Après fabrication, `npm.cmd run test:concurrent-runtime -- --show` affiche pendant 15 secondes les deux fenêtres sur profils fictifs. Elles partagent un AppUserModelID et Windows peut regrouper leurs boutons.
-
-Dans `forge.config.cjs`, vérifier l’ICO de l’EXE et du Setup, la ressource de fenêtre et l’URL Squirrel immuable. Comparer les octets servis à l’ICO canonique, puis refaire toute la fabrication pour réembarquer les images. Comparer les ressources PE du Setup, de l’EXE packagé et, sur la fixture autorisée, du lanceur et de l’EXE installé. Exemple depuis la racine, pour le package x64 :
-
-```powershell
-python scripts/check-windows-icon.py "out/make/squirrel.windows/x64/Textotheque Setup.exe" "out/Textotheque-win32-x64/Textotheque.exe"
-```
-
-Observer le raccourci, Applications installées, la fenêtre et la barre des tâches. En 053a, ces surfaces et les exécutables étaient corrects sauf le bouton de barre des tâches, qui gardait l’atome Electron après réinstallation propre. Fermer l’application, actualiser Explorer et, si nécessaire, redémarrer son shell de manière ciblée. Sur CODEX_VM, la relance par le même raccourci a alors affiché le cuivre avec le même AppUserModelID. Vérifier ce comportement avant d’envisager une modification applicative. [Diagnostic 053a](../reports/053a_Icone_transparente_et_diagnostic_barre_des_taches_report.md)
-
-## 5. Remettre les fichiers à David
-
-Créer sur CODEX_VM un dossier distinct des candidates, de préférence `C:\Users\codex\Documents\Livraisons\Textotheque-<version>-ZI\`. Y placer exactement les quatre fichiers du modèle 054 :
-
-| Fichier | Contrôle après copie |
-| --- | --- |
-| `Textotheque Setup.exe` | Depuis le dossier de remise, exécuter `Get-FileHash -LiteralPath '.\Textotheque Setup.exe' -Algorithm SHA256`. Comparer hash et taille avec le staging et le manifeste. |
-| `manifest.json` | Relire la copie du manifeste de cette fabrication. Le NUPKG et `RELEASES` restent dans le staging sauf besoin explicite. |
-| `SHA256SUMS.txt` | Y inscrire au minimum le SHA-256 du Setup effectivement remis. |
-| `README_TRANSFERT_ZI.txt` | Indiquer version, commit, taille, SHA-256 et les gestes de sauvegarde, fermeture, mise à jour et recette ci-dessous. Mentionner le cas du cache d’icône. |
-
-Lister le dossier et relire les trois fichiers texte. Consigner dans le rapport le verdict, les chemins locaux exacts, le commit source, la taille et le hash après copie. Publier les sources, documents et rapports selon la mission. Le dossier de remise et les binaires restent hors Git sauf demande explicite de David. Codex s’arrête sur CODEX_VM. [Exemple de remise 054](../reports/054_Preparation_livraison_finale_0.1.29_pour_transfert_manuel_ZI_report.md)
-
-## 6. Sur Zenith Ice — opérations manuelles de David
-
-1. Récupérer les fichiers depuis CODEX_VM et vérifier le SHA-256 du Setup sur Zenith Ice.
-2. Enregistrer le texte en cours, sauvegarder la vraie bibliothèque depuis la STABLE existante, puis fermer Textothèque.
-3. Exécuter le Setup sous le même compte Windows, par-dessus l’installation existante. Une brève animation verte de Squirrel peut apparaître pendant l’installation.
-4. Relancer depuis le raccourci habituel. Vérifier la version, la bibliothèque active, quelques documents et dossiers, le TODO et les préférences. Conserver les sauvegardes et l’ancien artefact jusqu’à validation humaine.
-
-David assure le transfert et l’installation réelle. La bibliothèque personnelle reste hors du périmètre de Codex. Pour un échec ou une récupération, suivre la [procédure de distribution Windows](DISTRIBUTION_WINDOWS.md).
+Après validation explicite, David assure le transfert manuel et vérifie le SHA-256. Sauvegarder, fermer, installer et contrôler en suivant la [procédure de mise à jour et de récupération](DISTRIBUTION_WINDOWS.md). Conserver le programme précédent et les sauvegardes jusqu’à la validation humaine.
